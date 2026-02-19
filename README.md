@@ -155,57 +155,53 @@ The parser extracts up to 28 fields per document.
 
 ## Quick Start
 
+> **The API backend runs in Docker.** The Streamlit UI runs locally and connects to it.
+
 ### Prerequisites
 
-- Python 3.12+
-- `poppler-utils` (for PDF support): `apt install poppler-utils` / `brew install poppler`
-- API key for at least one LLM provider
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- Python 3.12+ (for the Streamlit UI)
+- API key for at least one LLM provider (OpenAI, Gemini, or Anthropic)
 
-### Install
+### 1. Configure environment
 
 ```bash
-git clone <repository-url>
-cd invoice-parser-dspy
-
-# Install dependencies
-uv sync
-
-# Configure environment
 cp .env.example .env
-# Edit .env and add your API keys
 ```
 
-### Run
+Edit `.env` and add your API keys:
+
+```env
+GEMINI_API_KEY=your-gemini-api-key
+OPENAI_API_KEY=your-openai-api-key
+```
+
+### 2. Start the API (Docker)
 
 ```bash
-# API only
-make run-api
-
-# Streamlit UI only (requires API running)
-make run-frontend
-
-# Both together
-make run-both
+docker-compose up --build
 ```
 
-API: `http://localhost:8000`
-Docs: `http://localhost:8000/docs`
-UI: `http://localhost:8501`
+API will be available at `http://localhost:8000`. Interactive docs at `http://localhost:8000/docs`.
+
+### 3. Start the UI (local)
+
+In a separate terminal:
+
+```bash
+uv sync
+uv run streamlit run streamlit_app.py
+```
+
+UI will be available at `http://localhost:8501`.
 
 ---
 
 ## Docker
 
-The recommended way to run the service.
+The backend API runs exclusively in Docker. This handles all dependencies including `poppler-utils` for PDF conversion.
 
-### Setup
-
-```bash
-cp .env.example .env
-# Edit .env and add your API keys
-```
-
-### Run
+### Start
 
 ```bash
 docker-compose up --build
