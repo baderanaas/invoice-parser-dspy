@@ -6,6 +6,9 @@ __pycache__/
 # C extensions
 *.so
 
+CLAUDE.md
+ML Working Student - Take-Home Assignment.pdf
+
 # Distribution / packaging
 .Python
 build/
