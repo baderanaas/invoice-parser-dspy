@@ -41,7 +41,7 @@ def _result(**overrides):
 
 def _extract(**overrides):
     with patch("src.parsers.dspy_extractor.dspy"):
-        ext = DSPyExtractor(model="openai/gpt-4o-mini", api_key="k")
+        ext = DSPyExtractor(model="gemini/gemini-2.5-flash", api_key="k")
     ext.extractor = Mock(return_value=_result(**overrides))
     return ext.extract("some invoice text")
 
@@ -77,6 +77,14 @@ class TestOptionalDatesInExtraction:
     def test_all_three_invalid_at_once(self):
         data = _extract(service_date="Q3", due_date="soon", delivery_date="n/a")
         assert (data.service_date, data.due_date, data.delivery_date) == (None, None, None)
+
+    def test_swapped_dates_are_fixed_from_document_evidence(self):
+        with patch("src.parsers.dspy_extractor.dspy"):
+            ext = DSPyExtractor(model="gemini/gemini-2.5-flash", api_key="k")
+        ext.extractor = Mock(return_value=_result(date="2022-12-02", due_date="2022-03-11"))
+        data = ext.extract("Date: 12/02/2022 Due: 03/11/2022 Line 23/02/2022")
+        assert data.date == "2022-02-12"
+        assert data.due_date == "2022-11-03"
 
     def test_required_date_still_validated(self):
         with pytest.raises(RuntimeError):

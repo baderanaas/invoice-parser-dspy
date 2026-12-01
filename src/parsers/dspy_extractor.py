@@ -14,6 +14,7 @@ from typing import Literal, Optional
 import dspy
 
 from src.models import InvoiceData, InvoiceLineItem
+from src.parsers.normalize import resolve_date_order
 
 logger = logging.getLogger(__name__)
 
@@ -397,16 +398,22 @@ class DSPyExtractor:
             invoice_data = InvoiceData(
                 # Core required fields
                 invoice_number=parse_required(raw_number, "invoice_number"),
-                date=parse_required(result.date, "date"),
+                date=resolve_date_order(parse_required(result.date, "date"), invoice_text),
                 vendor_name=parse_required(result.vendor_name, "vendor_name"),
                 total_amount=total_amount,
                 currency=parse_required(result.currency, "currency"),
                 line_items=line_items,
                 # Document metadata
                 document_type=parse_optional(result.document_type),
-                service_date=parse_optional(result.service_date, _to_iso_date),
-                due_date=parse_optional(result.due_date, _to_iso_date),
-                delivery_date=parse_optional(result.delivery_date, _to_iso_date),
+                service_date=resolve_date_order(
+                    parse_optional(result.service_date, _to_iso_date), invoice_text
+                ),
+                due_date=resolve_date_order(
+                    parse_optional(result.due_date, _to_iso_date), invoice_text
+                ),
+                delivery_date=resolve_date_order(
+                    parse_optional(result.delivery_date, _to_iso_date), invoice_text
+                ),
                 contact_person=parse_optional(result.contact_person),
                 # Customer information
                 customer_name=parse_optional(result.customer_name),
