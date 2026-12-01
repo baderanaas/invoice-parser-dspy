@@ -204,7 +204,7 @@ class DSPyExtractor:
             model: LLM model identifier (e.g., "gemini/gemini-2.5-flash")
             api_key: API key for the LLM provider
         """
-        self.model = model or os.getenv("LLM_MODEL", "gemini/gemini-2.5-flash")
+        self.model = model or os.getenv("LLM_MODEL", "gemini/gemini-3.5-flash-lite")
         self.api_key = self._get_api_key(api_key)
         self.max_retries = _env_int("EXTRACTION_RETRIES", default=2, minimum=0)
 
