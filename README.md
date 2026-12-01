@@ -15,6 +15,7 @@ An AI pipeline that converts unstructured invoice images and PDFs into structure
 - [Development](#development)
 - [Testing](#testing)
 - [Evaluation](#evaluation)
+- [DSPy Optimization](#dspy-optimization)
 - [Project Structure](#project-structure)
 
 ---
@@ -445,6 +446,23 @@ The harness runs the real OCR + DSPy pipeline and reports:
 OCR text is cached in `eval/.ocr_cache/` (keyed by file hash), so re-runs only pay for the extraction stage. A document that fails in the pipeline counts as all-fields-wrong rather than aborting the run.
 
 The eval calls the configured LLM APIs and needs valid keys in `.env`; PDF samples need poppler (use Docker).
+
+## DSPy Optimization
+
+The extraction program can be compiled against the labeled samples in `eval/ground_truth/` using DSPy's `BootstrapFewShot`:
+
+```bash
+make optimize    # or: uv run python -m src.optimization --val-size 4
+```
+
+1. OCR text for each labeled sample is produced once and cached in `eval/.ocr_cache/`.
+2. Documents are split deterministically into train / held-out validation (`--val-size`, `--seed`).
+3. The optimizer bootstraps few-shot demonstrations from the train split; a trace is kept only if >= 90% of its labeled fields are correct.
+4. The un-optimized and optimized programs are both scored on the **held-out** documents, and the optimized program is saved to `artifacts/optimized_extractor.json`.
+
+To serve the optimized program, set `DSPY_PROGRAM_PATH=artifacts/optimized_extractor.json`. If the file is missing or fails to load, the extractor logs a warning and falls back to the un-optimized program.
+
+With only 12 labeled documents the held-out score is noisy - treat it as a regression signal, not a benchmark.
 
 ## Project Structure
 

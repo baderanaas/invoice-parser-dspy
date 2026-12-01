@@ -169,7 +169,22 @@ class DSPyExtractor:
 
         self._configure_dspy()
         self.extractor = dspy.ChainOfThought(InvoiceExtraction)
+        self._load_optimized_program()
         self._number_extractor = dspy.ChainOfThought(InvoiceNumberExtraction)
+
+    def _load_optimized_program(self) -> None:
+        """Load optimized demos/instructions if DSPY_PROGRAM_PATH points to a saved program."""
+        path = os.getenv("DSPY_PROGRAM_PATH")
+        if not path:
+            return
+        if not os.path.exists(path):
+            logger.warning(f"DSPY_PROGRAM_PATH={path!r} not found; using unoptimized program")
+            return
+        try:
+            self.extractor.load(path)
+            logger.info(f"Loaded optimized DSPy program from {path}")
+        except Exception as e:
+            logger.warning(f"Failed to load optimized program {path!r}: {e}; using unoptimized program")
 
     def _get_api_key(self, api_key: Optional[str]) -> Optional[str]:
         """Get API key based on model type."""
