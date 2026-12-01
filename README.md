@@ -14,6 +14,7 @@ An AI pipeline that converts unstructured invoice images and PDFs into structure
 - [Streamlit UI](#streamlit-ui)
 - [Development](#development)
 - [Testing](#testing)
+- [Evaluation](#evaluation)
 - [Project Structure](#project-structure)
 
 ---
@@ -426,6 +427,24 @@ uv run pytest tests/test_models.py -v
 | `tests/test_api.py` | FastAPI endpoints, file upload, error handling |
 
 ---
+
+## Evaluation
+
+`eval/ground_truth/` holds hand-labeled expected values for every file in `samples/` (one JSON per sample; fields not listed are not scored, `null` means "expected empty").
+
+```bash
+make eval        # or: uv run python -m src.evaluation --output eval/results/latest.json
+```
+
+The harness runs the real OCR + DSPy pipeline and reports:
+
+- **Field accuracy** - correct fields / labeled fields (numbers within 0.01, names fuzzy-matched at 0.85, IDs/dates/currency exact after normalization)
+- **Document exact match** and **required fields all correct** (invoice_number, date, vendor_name, total_amount, currency)
+- **Per-field accuracy**, per-document mismatches, pipeline failures, and per-stage latency (`ocr_s`, `extract_s`)
+
+OCR text is cached in `eval/.ocr_cache/` (keyed by file hash), so re-runs only pay for the extraction stage. A document that fails in the pipeline counts as all-fields-wrong rather than aborting the run.
+
+The eval calls the configured LLM APIs and needs valid keys in `.env`; PDF samples need poppler (use Docker).
 
 ## Project Structure
 
