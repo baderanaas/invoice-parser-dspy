@@ -85,7 +85,7 @@ class TestInvoiceParserInit:
             os.environ.pop("LLM_MODEL", None)
             parser = InvoiceParser()
 
-            assert parser.model == "gemini/gemini-2.5-flash"
+            assert parser.model == "gemini/gemini-3.5-flash-lite"
             assert parser.api_key == "test-key"
 
     @patch("src.parsers.dspy_extractor.dspy")

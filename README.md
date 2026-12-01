@@ -68,7 +68,7 @@ Invoice Image / PDF
 │  InvoiceExtraction (Signature)    │
 │    │                              │
 │    ▼                              │
-│  ChainOfThought, Gemini 2.5 Flash │
+│  ChainOfThought, Gemini Flash-Lite│
 │    │                              │
 │    ▼                              │
 │  Fallback number extraction       │  (if invoice_number is missing)
@@ -232,7 +232,7 @@ All configuration is via environment variables. Copy `.env.example` to `.env` to
 | Variable | Default | Description |
 |---|---|---|
 | `GEMINI_API_KEY` | — | Required; every stage runs on Gemini |
-| `LLM_MODEL` | `gemini/gemini-2.5-flash` | DSPy extraction model (`provider/model-name`) |
+| `LLM_MODEL` | `gemini/gemini-3.5-flash-lite` | DSPy extraction model (`provider/model-name`) |
 | `OCR_MODEL` | `gemini/gemini-2.5-flash` | Primary vision model for OCR |
 | `OCR_FALLBACK_MODEL` | `gemini/gemini-3.5-flash` | Fallback vision model if primary fails or refuses |
 | `MAX_FILE_SIZE_MB` | `10` | Maximum upload size in MB |
@@ -342,7 +342,7 @@ curl -X POST http://localhost:8000/parse-invoice \
 {
   "status": "healthy",
   "parser": "ready",
-  "model": "gemini/gemini-2.5-flash"
+  "model": "gemini/gemini-3.5-flash-lite"
 }
 ```
 
@@ -465,6 +465,7 @@ All runs on the 12 labeled samples, on the same cached `gemini-2.5-flash` OCR te
 | Same, but OCR by `gemini-3.5-flash` | 3 | 0.885 (0.787–0.969) | 1.0 |
 | **Extraction `gemini-2.5-flash`** | 3 | **1.000** | 0 |
 | Extraction `gemini-2.5-flash` + deterministic date-order fix | 3 | 0.997 (0.992–1.000) | 0 |
+| **Extraction `gemini-3.5-flash-lite`** (default) | 4 | **0.995–1.000** | 0 |
 
 What the runs showed:
 
@@ -472,8 +473,9 @@ What the runs showed:
 - **A stronger OCR model did not help.** `gemini-3.5-flash` transcribed the values correctly but emits markdown tables, which `gpt-4o-mini` misread (subtotals 8,000 and 29,445 instead of 7,800 and 29,745). The `total = subtotal + tax` validator rejected both documents instead of returning wrong numbers.
 - **Prompt rules had little effect on a weak model.** Typing `document_type` as a `Literal` stopped German labels from leaking through; the other rules did not change `gpt-4o-mini`'s output.
 - **DSPy few-shot optimization gave no measurable gain.** In 4-fold cross-validation (`gpt-4o-mini`), `BootstrapFewShot` scored 0.977 against the baseline's 0.966 with 2 wins, 2 losses and 8 ties, and a single-split program copied a customer name from one of its demos into another document. No optimized program is shipped.
+- **A cheaper model matches without optimization.** `gemini-3.5-flash-lite` scored 1.000 in one run and 0.995 over three (the only miss: the line-item count on `sample_invoice_3.pdf`, which has no quantity column, in 2 of 3 runs). In 4-fold cross-validation, `BootstrapFewShot` left it at 1.000, so there was nothing for optimization to recover. It is the default because it extracts about 3x faster than `gemini-2.5-flash`.
 
-Mean latency per document with `gpt-4o-mini` extraction was about 7 s for OCR and 4 s for extraction.
+Mean extraction time per document: `gemini-3.5-flash-lite` 2.9 s, `gemini-2.5-flash` 5.8–8.2 s, `gpt-4o-mini` about 4 s. OCR with `gemini-2.5-flash` adds about 7 s per document.
 
 ## DSPy Optimization
 
@@ -538,7 +540,7 @@ Transcription and interpretation fail in different ways. Splitting them means ea
 The task is declared as a `Signature` (typed inputs/outputs plus field descriptions), so the prompt can be re-compiled against labeled data rather than hand-tuned, and the model can be swapped without rewriting prompts. `ChainOfThought` adds a reasoning step for normalization (dates, tax rates, currency).
 
 **Gemini for every stage, chosen by measurement.**
-The extraction model was swapped from `gpt-4o-mini` to `gemini-2.5-flash` after the eval harness showed that the remaining errors came from extraction, not OCR (see [Results](#results)). One provider also means one API key and one billing account.
+The extraction model was swapped from `gpt-4o-mini` to `gemini-2.5-flash` after the eval harness showed that the remaining errors came from extraction, not OCR, and then to the cheaper `gemini-3.5-flash-lite`, which matched it at about a third of the extraction time (see [Results](#results)). One provider also means one API key and one billing account.
 
 **Fallback OCR model.**
 The primary vision model occasionally refuses or fails on a document. Refusals and errors trigger a second model (`gemini-3.5-flash`), so one model's behavior does not take the endpoint down. Both are Gemini models, so this does not protect against a Gemini-wide outage. Refusals are detected by phrase matching, which can miss novel wording.
