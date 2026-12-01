@@ -1,4 +1,4 @@
-.PHONY: eval help install dev test test-models test-coverage lint format clean run-api run-frontend run-both generate-samples docker-build docker-run show-fields validate-samples
+.PHONY: eval optimize help install dev test test-models test-coverage lint format clean run-api run-frontend run-both generate-samples docker-build docker-run show-fields validate-samples
 
 # Default target
 help:
@@ -17,6 +17,7 @@ help:
 	@echo "  make test-coverage    - Run tests with coverage report"
 	@echo ""
 	@echo "  make eval             - Evaluate pipeline vs ground truth (calls LLM APIs)"
+	@echo "  make optimize         - Optimize DSPy program (BootstrapFewShot, calls LLM APIs)"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make lint             - Run linter (ruff)"
@@ -67,6 +68,10 @@ test-coverage:
 eval:
 	@echo "Evaluating pipeline on labeled samples..."
 	uv run python -m src.evaluation --output eval/results/latest.json
+
+# DSPy optimization (hits the real LLM APIs; saves artifacts/optimized_extractor.json)
+optimize:
+	uv run python -m src.optimization
 
 # Code quality
 lint:

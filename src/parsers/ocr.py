@@ -67,6 +67,7 @@ class VisionOCR:
     def __init__(self):
         self.primary_model = os.getenv("OCR_MODEL", "gemini/gemini-2.5-pro")
         self.fallback_model = os.getenv("OCR_FALLBACK_MODEL", "openai/gpt-4o-mini")
+        self.fallback_used = False
 
     def extract_text(self, file_path: Path) -> str:
         """
@@ -83,7 +84,11 @@ class VisionOCR:
 
         Raises:
             ValueError: If text extraction fails on all available models
+
+        After the call, ``fallback_used`` is True if any page was read by the
+        fallback model instead of the primary one.
         """
+        self.fallback_used = False
         if file_path.suffix.lower() == ".pdf":
             return self._extract_from_pdf(file_path)
 
@@ -165,7 +170,9 @@ class VisionOCR:
                 f"Trying fallback model '{self.fallback_model}'..."
             )
             try:
-                return self._call_vision_model(self.fallback_model, data_uri, image_path.name)
+                text = self._call_vision_model(self.fallback_model, data_uri, image_path.name)
+                self.fallback_used = True
+                return text
             except Exception as fallback_error:
                 raise ValueError(
                     f"All OCR models failed for {image_path.name}. "

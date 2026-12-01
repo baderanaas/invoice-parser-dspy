@@ -7,13 +7,36 @@ Uses DSPy Signatures and ChainOfThought for extracting structured data.
 import json
 import logging
 import os
-from typing import Optional
+import re
+from datetime import date
+from typing import Literal, Optional
 
 import dspy
 
 from src.models import InvoiceData, InvoiceLineItem
 
 logger = logging.getLogger(__name__)
+
+DocumentType = Literal[
+    "invoice", "order_confirmation", "delivery_note", "credit_note", "other"
+]
+
+
+def _to_iso_date(value: str) -> str:
+    """Return ``value`` if it is a valid YYYY-MM-DD date, else raise ValueError.
+
+    Used for OPTIONAL date fields: ``parse_optional`` turns the error into ``None`` so a
+    free-text date like 'August 2025' drops that one field instead of failing the document.
+    """
+    text = str(value).strip()
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            raise ValueError("not YYYY-MM-DD")
+        date.fromisoformat(text)
+    except ValueError:
+        logger.warning(f"Dropping optional date that is not YYYY-MM-DD: {value!r}")
+        raise ValueError(f"invalid ISO date: {value!r}") from None
+    return text
 
 
 class InvoiceExtraction(dspy.Signature):
@@ -45,10 +68,10 @@ class InvoiceExtraction(dspy.Signature):
         desc="REQUIRED: The unique document number (alphanumeric, may include dashes/slashes). Look in the document header/top section. Extract ONLY the identifier, NOT the label text. Examples: 'Auftragsbestätigung VKAU10-2434' → extract 'VKAU10-2434' | 'Invoice #697312' → extract '697312' | 'Rechnung Nr. 12345' → extract '12345' | 'Order Confirmation AU312' → extract 'AU312'. CRITICAL: You MUST extract a valid document number from the text. DO NOT return 'N/A', 'null', 'Unknown', or empty string. Every document has a number - find it!"
     )
     date: str = dspy.OutputField(
-        desc="Invoice/document date in YYYY-MM-DD format. Look for 'Date', 'Datum', 'Rechnungsdatum', 'Invoice Date'. Convert any date format (DD.MM.YYYY, MM/DD/YYYY, etc.) to YYYY-MM-DD. This is REQUIRED - do NOT return N/A or null. Every invoice has a date."
+        desc="Invoice/document date in YYYY-MM-DD format. Look for 'Date', 'Datum', 'Rechnungsdatum', 'Invoice Date'. Convert any date format to YYYY-MM-DD. For numeric dates like 12/02/2022 decide the order from the whole document: if any date in it has a first part above 12 (e.g. 23/02/2022) the order is day/month/year, and if any has a second part above 12 it is month/day/year. If nothing in the document settles it, assume day/month/year. This is REQUIRED - do NOT return N/A or null. Every invoice has a date."
     )
     vendor_name: str = dspy.OutputField(
-        desc="Full name of the vendor or supplier company. This is REQUIRED - do NOT return empty or N/A."
+        desc="Full name of the vendor or supplier company: the party that issued the document, identified by the letterhead, sender line, bank details and tax ID. It is never the recipient. This is REQUIRED - do NOT return empty or N/A."
     )
     total_amount: float = dspy.OutputField(
         desc="Total amount of the invoice as a number (use the final/gross total, not subtotals). Look for 'Total', 'Gesamtbetrag', 'Rechnungsbetrag'. This is REQUIRED - do NOT return N/A or 0."
@@ -61,8 +84,8 @@ class InvoiceExtraction(dspy.Signature):
     )
 
     # Document metadata (optional)
-    document_type: Optional[str] = dspy.OutputField(
-        desc="Type of document: 'invoice' (Rechnung), 'order_confirmation' (Auftragsbestätigung), 'delivery_note' (Lieferschein), 'credit_note' (Gutschrift), or other. Return 'null' if unclear."
+    document_type: DocumentType = dspy.OutputField(
+        desc="Type of document, always in English: 'invoice' (Rechnung), 'order_confirmation' (Auftragsbestätigung), 'delivery_note' (Lieferschein), 'credit_note' (Gutschrift), or 'other' if it is none of these."
     )
     service_date: Optional[str] = dspy.OutputField(
         desc="Service or performance date in YYYY-MM-DD format (look for 'Leistungsdatum', 'Service Date', 'Performance Date'). Often different from invoice date. Return 'null' if not found."
@@ -79,7 +102,7 @@ class InvoiceExtraction(dspy.Signature):
 
     # Customer/Recipient information (optional)
     customer_name: Optional[str] = dspy.OutputField(
-        desc="Name of the customer or bill-to party. Return 'null' if not found."
+        desc="Name of the customer: the party the document is addressed to (the recipient address block, 'Bill To', 'Kunde', 'Lieferanschrift'). It is never the issuer. Return 'null' if not found."
     )
     customer_address: Optional[str] = dspy.OutputField(
         desc="Full address of the customer or bill-to party. Return 'null' if not found."
@@ -106,7 +129,7 @@ class InvoiceExtraction(dspy.Signature):
 
     # Tax breakdown (optional)
     subtotal: Optional[float] = dspy.OutputField(
-        desc="Pre-tax subtotal amount (look for 'Subtotal', 'Nettobetrag', 'Net Amount', etc.). Return 'null' if not found."
+        desc="Pre-tax net amount: the total before tax is added (look for 'Subtotal', 'Nettobetrag', 'Net Amount', 'Zwischensumme', 'Gesamtbetrag ohne MwSt', 'excl. VAT'). Return 'null' if the document shows no pre-tax total."
     )
     tax_rate: Optional[float] = dspy.OutputField(
         desc="Tax/VAT rate as a percentage number (e.g., 19.0 for 19%, NOT 0.19). Return 'null' if not found."
@@ -169,7 +192,22 @@ class DSPyExtractor:
 
         self._configure_dspy()
         self.extractor = dspy.ChainOfThought(InvoiceExtraction)
+        self._load_optimized_program()
         self._number_extractor = dspy.ChainOfThought(InvoiceNumberExtraction)
+
+    def _load_optimized_program(self) -> None:
+        """Load optimized demos/instructions if DSPY_PROGRAM_PATH points to a saved program."""
+        path = os.getenv("DSPY_PROGRAM_PATH")
+        if not path:
+            return
+        if not os.path.exists(path):
+            logger.warning(f"DSPY_PROGRAM_PATH={path!r} not found; using unoptimized program")
+            return
+        try:
+            self.extractor.load(path)
+            logger.info(f"Loaded optimized DSPy program from {path}")
+        except Exception as e:
+            logger.warning(f"Failed to load optimized program {path!r}: {e}; using unoptimized program")
 
     def _get_api_key(self, api_key: Optional[str]) -> Optional[str]:
         """Get API key based on model type."""
@@ -366,9 +404,9 @@ class DSPyExtractor:
                 line_items=line_items,
                 # Document metadata
                 document_type=parse_optional(result.document_type),
-                service_date=parse_optional(result.service_date),
-                due_date=parse_optional(result.due_date),
-                delivery_date=parse_optional(result.delivery_date),
+                service_date=parse_optional(result.service_date, _to_iso_date),
+                due_date=parse_optional(result.due_date, _to_iso_date),
+                delivery_date=parse_optional(result.delivery_date, _to_iso_date),
                 contact_person=parse_optional(result.contact_person),
                 # Customer information
                 customer_name=parse_optional(result.customer_name),
