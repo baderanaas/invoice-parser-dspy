@@ -13,7 +13,7 @@ from typing import Literal, Optional
 
 import dspy
 
-from src.models import InvoiceData, InvoiceLineItem
+from src.models import InvoiceData, InvoiceLineItem, totals_mismatch
 from src.parsers.normalize import resolve_date_order
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,22 @@ logger = logging.getLogger(__name__)
 DocumentType = Literal[
     "invoice", "order_confirmation", "delivery_note", "credit_note", "other"
 ]
+
+
+def _env_int(name: str, default: int, minimum: int) -> int:
+    """Integer setting from the environment; invalid or too-small values fall back to ``default``."""
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning(f"{name}={raw!r} is not an integer; using {default}")
+        return default
+    if value < minimum:
+        logger.warning(f"{name}={value} is below {minimum}; using {default}")
+        return default
+    return value
 
 
 def _to_iso_date(value: str) -> str:
@@ -190,6 +206,7 @@ class DSPyExtractor:
         """
         self.model = model or os.getenv("LLM_MODEL", "gemini/gemini-2.5-flash")
         self.api_key = self._get_api_key(api_key)
+        self.max_retries = _env_int("EXTRACTION_RETRIES", default=2, minimum=0)
 
         self._configure_dspy()
         self.extractor = dspy.ChainOfThought(InvoiceExtraction)
@@ -274,6 +291,11 @@ class DSPyExtractor:
         """
         Extract structured data from invoice text.
 
+        If the extracted totals are inconsistent (total != subtotal + tax), the
+        extraction is retried up to ``max_retries`` times with the problem fed back
+        to the model. If it is still inconsistent, the data is returned with
+        ``needs_review=True`` instead of being rejected.
+
         Args:
             invoice_text: Raw text from invoice (OCR output)
             extract_line_items: Whether to extract line items
@@ -285,13 +307,46 @@ class DSPyExtractor:
             RuntimeError: If extraction fails
         """
         try:
-            # Debug logging
+            fields = self._extract_once(invoice_text, extract_line_items)
+            problem = self._totals_problem(fields)
+            for retry in range(1, self.max_retries + 1):
+                if problem is None:
+                    break
+                logger.warning(f"Inconsistent totals, retry {retry}/{self.max_retries}: {problem}")
+                fields = self._extract_once(invoice_text, extract_line_items, feedback=problem)
+                problem = self._totals_problem(fields)
+
+            if problem is None:
+                return InvoiceData(**fields)
+            logger.warning(f"Flagging document for review: {problem}")
+            return InvoiceData(**fields, needs_review=True, review_reasons=[problem])
+        except RuntimeError:
+            raise
+        except Exception as e:
+            raise RuntimeError(f"Failed to extract invoice data: {e}") from e
+
+    @staticmethod
+    def _totals_problem(fields: dict) -> Optional[str]:
+        return totals_mismatch(fields["total_amount"], fields["subtotal"], fields["tax_amount"])
+
+    def _extract_once(
+        self, invoice_text: str, extract_line_items: bool, feedback: Optional[str] = None
+    ) -> dict:
+        """Run one extraction and return the parsed field values (not yet validated)."""
+        try:
             logger.info(f"Extracting from text (length: {len(invoice_text)} chars)")
             logger.info(f"Invoice text preview (first 800 chars):\n{invoice_text[:800]}")
 
+            model_input = invoice_text
+            if feedback:
+                model_input = (
+                    f"{invoice_text}\n\n[Validation feedback on the previous extraction: "
+                    f"{feedback}. Re-read the totals section and correct the amounts.]"
+                )
+
             # Use DSPy to extract structured data
             result = self.extractor(
-                invoice_text=invoice_text, extract_line_items=extract_line_items
+                invoice_text=model_input, extract_line_items=extract_line_items
             )
 
             # Debug logging for LLM response - log ALL required fields
@@ -395,7 +450,7 @@ class DSPyExtractor:
                 )
 
             # Construct the validated Pydantic model with all fields
-            invoice_data = InvoiceData(
+            return dict(
                 # Core required fields
                 invoice_number=parse_required(raw_number, "invoice_number"),
                 date=resolve_date_order(parse_required(result.date, "date"), invoice_text),
@@ -433,8 +488,6 @@ class DSPyExtractor:
                 payment_terms=parse_optional(result.payment_terms),
                 delivery_location=parse_optional(result.delivery_location),
             )
-
-            return invoice_data
 
         except Exception as e:
             raise RuntimeError(f"Failed to extract invoice data: {e}") from e

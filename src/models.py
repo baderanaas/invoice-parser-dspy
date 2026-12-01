@@ -10,6 +10,25 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+TOTALS_ROUNDING_TOLERANCE = 0.02
+
+
+def totals_mismatch(
+    total_amount: Optional[float],
+    subtotal: Optional[float],
+    tax_amount: Optional[float],
+) -> Optional[str]:
+    """Describe why ``total_amount != subtotal + tax_amount``, or None if consistent or not checkable."""
+    if total_amount is None or subtotal is None or tax_amount is None:
+        return None
+    expected = subtotal + tax_amount
+    if abs(total_amount - expected) <= TOTALS_ROUNDING_TOLERANCE:
+        return None
+    return (
+        f"total_amount ({total_amount}) does not match "
+        f"subtotal ({subtotal}) + tax_amount ({tax_amount}) = {round(expected, 2)}"
+    )
+
 
 class InvoiceLineItem(BaseModel):
     """A single line item from an invoice."""
@@ -187,17 +206,25 @@ class InvoiceData(BaseModel):
         except ValueError as e:
             raise ValueError(f"Invalid date format: {v}. Expected YYYY-MM-DD") from e
 
+    needs_review: bool = Field(
+        default=False,
+        description="True if the data failed a consistency check after all retries and must be checked by a person",
+    )
+    review_reasons: list[str] = Field(
+        default_factory=list,
+        description="Why the document was flagged for review",
+    )
+
     @model_validator(mode="after")
     def validate_total_with_tax(self) -> "InvoiceData":
-        """Validate that total_amount matches subtotal + tax_amount (with tolerance)."""
-        if self.subtotal is not None and self.tax_amount is not None:
-            expected = self.subtotal + self.tax_amount
-            # Allow 0.02 tolerance for rounding differences
-            if abs(self.total_amount - expected) > 0.02:
-                raise ValueError(
-                    f"total_amount ({self.total_amount}) does not match "
-                    f"subtotal ({self.subtotal}) + tax_amount ({self.tax_amount}) = {expected}"
-                )
+        """Validate that total_amount matches subtotal + tax_amount (with tolerance).
+
+        A document already flagged with ``needs_review`` is allowed through so the
+        caller receives the data together with the reason it is inconsistent.
+        """
+        problem = totals_mismatch(self.total_amount, self.subtotal, self.tax_amount)
+        if problem and not self.needs_review:
+            raise ValueError(problem)
         return self
 
 

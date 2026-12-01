@@ -89,6 +89,7 @@ def run_evaluation(
             {
                 "file": label["file"],
                 "failed": predicted is None,
+                "needs_review": bool(predicted and predicted.get("needs_review")),
                 "error": error,
                 "correct": score.n_correct,
                 "scored": score.n_scored,
@@ -100,6 +101,7 @@ def run_evaluation(
         )
     report = aggregate(scores)
     report["pipeline_failures"] = sum(d["failed"] for d in documents)
+    report["flagged_for_review"] = sum(d["needs_review"] for d in documents)
     report["mean_latency_s"] = _mean_latency(documents)
     report["documents_detail"] = documents
     return scores, report
@@ -113,6 +115,7 @@ def format_markdown(report: dict) -> str:
         f"**Document exact match:** {report['document_exact_match']:.1%}  ",
         f"**Required fields all correct:** {report['required_fields_ok']:.1%}  ",
         f"**Pipeline failures:** {report['pipeline_failures']}  ",
+        f"**Flagged for review:** {report['flagged_for_review']}  ",
         "**Mean latency:** "
         + (
             ", ".join(f"{k.removesuffix('_s')} {v:.1f}s" for k, v in report["mean_latency_s"].items())
@@ -142,6 +145,9 @@ def summarize_runs(reports: list[dict]) -> dict:
                 key = f"{doc['file']}: PIPELINE FAILURE"
                 error_counts[key] = error_counts.get(key, 0) + 1
                 failure_messages.setdefault(key, " ".join((doc["error"] or "").split())[:300])
+            if doc.get("needs_review"):
+                key = f"{doc['file']}: FLAGGED FOR REVIEW"
+                error_counts[key] = error_counts.get(key, 0) + 1
             for field_name in doc["mismatches"]:
                 key = f"{doc['file']}: {field_name}"
                 error_counts[key] = error_counts.get(key, 0) + 1
@@ -151,6 +157,7 @@ def summarize_runs(reports: list[dict]) -> dict:
         "accuracy_min": min(accuracies),
         "accuracy_max": max(accuracies),
         "failures_mean": sum(r["pipeline_failures"] for r in reports) / len(reports),
+        "flagged_mean": sum(r.get("flagged_for_review", 0) for r in reports) / len(reports),
         "exact_match_mean": sum(r["document_exact_match"] for r in reports) / len(reports),
         "unstable_errors": dict(sorted(error_counts.items(), key=lambda kv: -kv[1])),
         "failure_messages": failure_messages,
@@ -164,7 +171,8 @@ def format_run_summary(summary: dict) -> str:
         f"accuracy mean={summary['accuracy_mean']:.3f} "
         f"(min {summary['accuracy_min']:.3f}, max {summary['accuracy_max']:.3f}) "
         f"exact-match mean={summary['exact_match_mean']:.3f} "
-        f"pipeline failures/run={summary['failures_mean']:.2f}"
+        f"pipeline failures/run={summary['failures_mean']:.2f} "
+        f"flagged for review/run={summary['flagged_mean']:.2f}"
     ]
     for key, count in summary["unstable_errors"].items():
         lines.append(f"  wrong in {count}/{summary['runs']} runs: {key}")

@@ -237,6 +237,7 @@ All configuration is via environment variables. Copy `.env.example` to `.env` to
 | `OCR_FALLBACK_MODEL` | `gemini/gemini-3.5-flash` | Fallback vision model if primary fails or refuses |
 | `MAX_FILE_SIZE_MB` | `10` | Maximum upload size in MB |
 | `API_TIMEOUT_SECONDS` | `60` | LLM call timeout in seconds |
+| `EXTRACTION_RETRIES` | `2` | Re-extractions with error feedback when totals do not add up, before flagging for review |
 
 Models are called through LiteLLM, so another provider can be swapped in by changing the `provider/model-name` values and adding that provider's API key, but the defaults and the evaluation results assume Gemini.
 
@@ -275,11 +276,15 @@ Parse a single invoice. Returns a flat response.
         "item_code": null,
         "unit": "pieces"
       }
-    ]
+    ],
+    "needs_review": false,
+    "review_reasons": []
   },
   "error": null
 }
 ```
+
+If the extracted totals do not add up (`total != subtotal + tax`) even after retries, the response still succeeds but `needs_review` is `true` and `review_reasons` says why, so the document can be routed to a person instead of being silently trusted or rejected.
 
 **curl example:**
 ```bash
@@ -542,13 +547,16 @@ The primary vision model occasionally refuses or fails on a document. Refusals a
 Day/month order is decided from the document itself: if any numeric date has a part above 12, the order is proven and any extracted date read the wrong way round is corrected. Without that evidence the model's answer is kept. Code applies the rule every time; a prompt rule is applied only as reliably as the model follows it.
 
 **Optional fields degrade, required fields fail.**
-An optional date that is not valid `YYYY-MM-DD` (e.g. `August 2025` as a service period) is dropped instead of rejecting the whole document. Required fields and the totals check still fail loudly.
+An optional date that is not valid `YYYY-MM-DD` (e.g. `August 2025` as a service period) is dropped instead of rejecting the whole document. A missing or invalid required field still fails the request; inconsistent totals are retried and then flagged for review (see below).
 
 **Measure before optimizing.**
 Every change was compared on fixed OCR text over repeated runs, and DSPy optimization over cross-validation. Few-shot optimization did not beat the baseline on this data, so it is available (`make optimize`) but not used by default.
 
 **Pydantic as the contract, with business-rule validation.**
-`InvoiceData` enforces date formats and `total = subtotal + tax` (0.02 tolerance); line-item totals are recomputed from `quantity * unit_price`. Invalid LLM output fails loudly instead of returning plausible but wrong numbers. The cost is that a document with an inconsistent printed total is rejected rather than returned with a warning.
+`InvoiceData` enforces date formats and `total = subtotal + tax` (0.02 tolerance); line-item totals are recomputed from `quantity * unit_price`. Invalid LLM output is never returned as if it were trustworthy.
+
+**Retry with feedback, then flag for review.**
+When `total != subtotal + tax`, the extraction is re-run with the mismatch fed back to the model (`EXTRACTION_RETRIES`, default 2). If the totals still do not add up, the data is returned with `needs_review: true` and the reason, instead of being rejected. A misread amount and an invoice whose printed totals really are inconsistent look the same to the pipeline, so a person decides.
 
 **Focused retry for the invoice number.**
 `invoice_number` is the field most often returned as `N/A`, so a second, narrower signature retries only that field before the document is failed.
