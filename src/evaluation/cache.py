@@ -1,9 +1,12 @@
 """Caching helpers shared by the evaluation and optimization CLIs."""
 
 import hashlib
+import logging
 import re
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def model_slug(model: str) -> str:
@@ -32,6 +35,13 @@ def get_ocr_text(path: Path, cache_root: Path, ocr: Any = None) -> str:
     if cache_file.exists():
         return cache_file.read_text(encoding="utf-8")
     text = ocr.extract_text(path)
+    if getattr(ocr, "fallback_used", False) is True:
+        logger.warning(
+            "Not caching OCR text for %s: it came from the fallback model, not %s",
+            path.name,
+            ocr.primary_model,
+        )
+        return text
     cache_file.write_text(text, encoding="utf-8")
     return text
 

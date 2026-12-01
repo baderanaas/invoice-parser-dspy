@@ -1,6 +1,6 @@
 """Tests for the shared OCR cache and k-fold cross-validation."""
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import dspy
 import pytest
@@ -12,6 +12,7 @@ from src.optimization.crossval import cross_validate, kfold_splits, summarize
 def _ocr(model="gemini/gemini-2.5-flash", text="hello"):
     ocr = Mock()
     ocr.primary_model = model
+    ocr.fallback_used = False
     ocr.extract_text.return_value = text
     return ocr
 
@@ -37,6 +38,16 @@ class TestOcrCache:
         assert flash.extract_text.call_count == 1
         assert pro.extract_text.call_count == 1
 
+    def test_fallback_text_is_returned_but_not_cached(self, tmp_path):
+        sample = tmp_path / "doc.png"
+        sample.write_bytes(b"img")
+        cache = tmp_path / "cache"
+        ocr = _ocr(text="fallback text")
+        ocr.fallback_used = True
+
+        assert get_ocr_text(sample, cache, ocr) == "fallback text"
+        assert not ocr_cache_file(sample, cache, ocr).exists()
+
     def test_cache_is_keyed_by_content(self, tmp_path):
         sample = tmp_path / "doc.png"
         cache = tmp_path / "cache"
@@ -45,6 +56,42 @@ class TestOcrCache:
         first = ocr_cache_file(sample, cache, ocr)
         sample.write_bytes(b"v2")
         assert ocr_cache_file(sample, cache, ocr) != first
+
+
+class TestVisionOcrFallbackFlag:
+    def _response(self, text):
+        response = Mock()
+        response.choices = [Mock(message=Mock(content=text))]
+        return response
+
+    def _image(self, tmp_path):
+        from PIL import Image
+
+        path = tmp_path / "doc.png"
+        Image.new("RGB", (10, 10), "white").save(path)
+        return path
+
+    def test_primary_success_leaves_flag_false(self, tmp_path):
+        from src.parsers.ocr import VisionOCR
+
+        with patch("src.parsers.ocr.litellm.completion", return_value=self._response("text")):
+            ocr = VisionOCR()
+            ocr.extract_text(self._image(tmp_path))
+        assert ocr.fallback_used is False
+
+    def test_fallback_success_sets_flag_and_next_call_resets_it(self, tmp_path):
+        from src.parsers.ocr import VisionOCR
+
+        image = self._image(tmp_path)
+        with patch(
+            "src.parsers.ocr.litellm.completion",
+            side_effect=[Exception("bad key"), self._response("fallback"), self._response("primary")],
+        ):
+            ocr = VisionOCR()
+            assert ocr.extract_text(image) == "fallback"
+            assert ocr.fallback_used is True
+            assert ocr.extract_text(image) == "primary"
+        assert ocr.fallback_used is False
 
 
 class TestKFold:
