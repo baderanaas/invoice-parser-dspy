@@ -102,6 +102,10 @@ def render_invoice_data(data: dict) -> None:
     """Render structured invoice data as Streamlit UI components."""
     currency = data.get("currency", "")
 
+    if data.get("needs_review"):
+        reasons = "; ".join(data.get("review_reasons") or []) or "consistency check failed"
+        st.warning(f"⚠️ Needs human review: {reasons}")
+
     # Document type badge
     if data.get("document_type"):
         doc_type_emoji = {

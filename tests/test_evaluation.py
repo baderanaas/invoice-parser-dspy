@@ -136,6 +136,17 @@ class TestRunEvaluation:
         _, report = run_evaluation(labels, lambda p: (None, "x", {}), ROOT)
         md = format_markdown(report)
         assert "Field accuracy" in md and "| `invoice_number` |" in md
+        assert "Flagged for review" in md
+
+    def test_flagged_documents_are_counted(self):
+        labels = load_ground_truth(GT_DIR)[:3]
+        flags = iter([True, False, True])
+        _, report = run_evaluation(
+            labels, lambda p: ({"needs_review": next(flags)}, None, {}), ROOT
+        )
+        assert report["flagged_for_review"] == 2
+        assert report["pipeline_failures"] == 0
+        assert [d["needs_review"] for d in report["documents_detail"]] == [True, False, True]
 
 
 class TestRepeatedRuns:
@@ -171,6 +182,14 @@ class TestRepeatedRuns:
         assert s["unstable_errors"]["a.png: currency"] == 1
         assert s["unstable_errors"]["b.png: PIPELINE FAILURE"] == 1
         assert s["failure_messages"]["b.png: PIPELINE FAILURE"] == "boom"
+
+    def test_summarize_counts_flagged_documents(self):
+        flagged = self._report(1.0)
+        flagged["flagged_for_review"] = 1
+        flagged["documents_detail"][0]["needs_review"] = True
+        s = summarize_runs([flagged, self._report(1.0)])
+        assert s["flagged_mean"] == pytest.approx(0.5)
+        assert s["unstable_errors"]["a.png: FLAGGED FOR REVIEW"] == 1
 
     def test_errors_sorted_most_frequent_first(self):
         reports = [self._report(0.9, ["x"]), self._report(0.9, ["x", "y"])]
