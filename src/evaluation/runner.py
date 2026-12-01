@@ -68,6 +68,19 @@ def build_pipeline_predictor(ocr_cache: Optional[Path] = None) -> PredictFn:
     return predict
 
 
+def _mean_latency(documents: list[dict]) -> dict:
+    """Mean seconds per stage over documents that reached that stage.
+
+    OCR cache hits report 0.0 and are excluded so they do not skew the mean.
+    """
+    out = {}
+    for stage in ("ocr_s", "extract_s"):
+        vals = [d["timings"][stage] for d in documents if d["timings"].get(stage)]
+        if vals:
+            out[stage] = sum(vals) / len(vals)
+    return out
+
+
 def run_evaluation(
     labels: list[dict], predict: PredictFn, root: Path
 ) -> tuple[list[DocumentScore], dict]:
@@ -93,6 +106,7 @@ def run_evaluation(
         )
     report = aggregate(scores)
     report["pipeline_failures"] = sum(d["failed"] for d in documents)
+    report["mean_latency_s"] = _mean_latency(documents)
     report["documents_detail"] = documents
     return scores, report
 
@@ -104,7 +118,12 @@ def format_markdown(report: dict) -> str:
         f"**Field accuracy:** {report['field_accuracy']:.1%}  ",
         f"**Document exact match:** {report['document_exact_match']:.1%}  ",
         f"**Required fields all correct:** {report['required_fields_ok']:.1%}  ",
-        f"**Pipeline failures:** {report['pipeline_failures']}",
+        f"**Pipeline failures:** {report['pipeline_failures']}  ",
+        "**Mean latency:** "
+        + (
+            ", ".join(f"{k.removesuffix('_s')} {v:.1f}s" for k, v in report["mean_latency_s"].items())
+            or "n/a"
+        ),
         "",
         "| Field | Accuracy | n |",
         "|---|---|---|",

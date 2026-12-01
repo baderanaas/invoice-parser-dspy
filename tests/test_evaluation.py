@@ -1,6 +1,7 @@
 """Tests for the evaluation harness (no LLM calls)."""
 
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 
 from src.evaluation.metrics import (
@@ -10,6 +11,7 @@ from src.evaluation.metrics import (
     score_document,
 )
 from src.evaluation.runner import (
+    build_pipeline_predictor,
     format_markdown,
     load_ground_truth,
     run_evaluation,
@@ -131,3 +133,34 @@ class TestRunEvaluation:
         _, report = run_evaluation(labels, lambda p: (None, "x", {}), ROOT)
         md = format_markdown(report)
         assert "Field accuracy" in md and "| `invoice_number` |" in md
+
+
+class TestPipelinePredictor:
+    def _parser(self, text="OCR TEXT"):
+        parser = MagicMock()
+        parser.ocr.extract_text.return_value = text
+        parser.extractor.extract.return_value.model_dump.return_value = {"currency": "EUR"}
+        return parser
+
+    def test_caches_ocr_text(self, tmp_path):
+        sample = tmp_path / "a.png"
+        sample.write_bytes(b"img")
+        parser = self._parser()
+        with patch("src.parsers.InvoiceParser", return_value=parser):
+            predict = build_pipeline_predictor(tmp_path / "cache")
+            first = predict(sample)
+            second = predict(sample)
+
+        assert first[0] == {"currency": "EUR"} and first[1] is None
+        assert parser.ocr.extract_text.call_count == 1  # second call served from cache
+        assert second[2]["ocr_s"] == 0.0
+        parser.extractor.extract.assert_called_with("OCR TEXT")
+
+    def test_stage_failure_returns_error(self, tmp_path):
+        sample = tmp_path / "a.png"
+        sample.write_bytes(b"img")
+        parser = self._parser()
+        parser.ocr.extract_text.side_effect = ValueError("no ocr")
+        with patch("src.parsers.InvoiceParser", return_value=parser):
+            pred, err, _ = build_pipeline_predictor(None)(sample)
+        assert pred is None and "no ocr" in err
