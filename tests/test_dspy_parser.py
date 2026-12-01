@@ -6,6 +6,7 @@ to avoid actual API calls during testing.
 """
 
 import json
+import os
 import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
@@ -80,10 +81,11 @@ class TestInvoiceParserInit:
     @patch("src.parsers.dspy_extractor.dspy")
     def test_init_with_default_model(self, mock_dspy):
         """Test initialization with default model."""
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
+            os.environ.pop("LLM_MODEL", None)
             parser = InvoiceParser()
 
-            assert parser.model == "openai/gpt-4o-mini"
+            assert parser.model == "gemini/gemini-2.5-flash"
             assert parser.api_key == "test-key"
 
     @patch("src.parsers.dspy_extractor.dspy")
@@ -101,7 +103,7 @@ class TestInvoiceParserInit:
     @patch("src.parsers.dspy_extractor.dspy")
     def test_init_configures_dspy(self, mock_dspy):
         """Test that DSPy is configured on initialization."""
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             InvoiceParser()
 
             # Verify DSPy.LM was called
@@ -146,7 +148,7 @@ class TestInvoiceParserParseInvoice:
             line_items=None,
         )
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
             parser.extractor = mock_extractor
 
@@ -189,7 +191,7 @@ class TestInvoiceParserParseInvoice:
             ],
         )
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
             parser.extractor = mock_extractor
 
@@ -227,7 +229,7 @@ class TestInvoiceParserParseInvoice:
             line_items=None,
         )
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
             parser.extractor = mock_extractor
 
@@ -238,7 +240,7 @@ class TestInvoiceParserParseInvoice:
     @patch("src.parsers.dspy_extractor.dspy")
     def test_parsing_nonexistent_image_raises_error(self, mock_dspy):
         """Test that parsing nonexistent image raises FileNotFoundError."""
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
 
             with pytest.raises((ValueError, FileNotFoundError)):
@@ -256,7 +258,7 @@ class TestInvoiceParserParseInvoice:
         # Mock vision OCR failure
         mock_litellm.side_effect = Exception("Vision API error")
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
 
             with pytest.raises(ValueError, match="All OCR models failed"):
@@ -278,7 +280,7 @@ class TestInvoiceParserParseInvoice:
         mock_extractor = Mock()
         mock_extractor.extract.side_effect = Exception("LLM API error")
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
             parser.extractor = mock_extractor
 
@@ -301,7 +303,7 @@ class TestVisionOCR:
         """Test extracting text from PNG image using vision LLM."""
         mock_litellm.return_value = mock_vision_response
 
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key", "OCR_MODEL": "openai/gpt-4o-mini"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key", "OCR_MODEL": "gemini/gemini-2.5-flash"}):
             parser = InvoiceParser()
             text = parser._extract_text_with_vision(temp_invoice_image)
 
@@ -309,7 +311,7 @@ class TestVisionOCR:
         assert "Tech Supplies GmbH" in text
         # Verify litellm was called with correct parameters
         call_args = mock_litellm.call_args
-        assert call_args.kwargs["model"] == "openai/gpt-4o-mini"
+        assert call_args.kwargs["model"] == "gemini/gemini-2.5-flash"
         assert "image_url" in str(call_args)
 
     @patch("src.parsers.ocr.litellm.completion")
@@ -325,7 +327,7 @@ class TestVisionOCR:
             jpg_path = Path(tmp.name)
 
         try:
-            with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+            with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
                 parser = InvoiceParser()
                 text = parser._extract_text_with_vision(jpg_path)
 
@@ -364,7 +366,7 @@ class TestPDFExtraction:
             pdf_path = Path(tmp.name)
 
         try:
-            with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+            with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
                 parser = InvoiceParser()
                 text = parser.ocr._extract_from_pdf(pdf_path)
 
@@ -383,7 +385,7 @@ class TestLineItemsParsing:
     @patch("src.parsers.dspy_extractor.dspy")
     def test_parse_valid_line_items(self, mock_dspy):
         """Test parsing valid line items JSON."""
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
 
             items_json = json.dumps([
@@ -410,7 +412,7 @@ class TestLineItemsParsing:
     @patch("src.parsers.dspy_extractor.dspy")
     def test_parse_invalid_json_returns_none(self, mock_dspy):
         """Test that invalid JSON returns None."""
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
             items = parser._parse_line_items("invalid json")
 
@@ -419,7 +421,7 @@ class TestLineItemsParsing:
     @patch("src.parsers.dspy_extractor.dspy")
     def test_parse_line_items_skips_invalid_items(self, mock_dspy):
         """Test that invalid line items are skipped."""
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
             parser = InvoiceParser()
 
             items_json = json.dumps([
