@@ -462,7 +462,15 @@ make optimize    # or: uv run python -m src.optimization --val-size 4
 
 To serve the optimized program, set `DSPY_PROGRAM_PATH=artifacts/optimized_extractor.json`. If the file is missing or fails to load, the extractor logs a warning and falls back to the un-optimized program.
 
-With only 12 labeled documents the held-out score is noisy - treat it as a regression signal, not a benchmark.
+With only 12 labeled documents a single split is noisy, so compare programs with cross-validation instead:
+
+```bash
+uv run python -m src.optimization --cv 4 --no-lm-cache
+```
+
+Every document is held out exactly once and gets a paired baseline / optimized score from a program that never trained on it; the summary reports mean scores plus wins, losses and ties. `--no-lm-cache` disables DSPy's response cache so repeated runs are independent. Cross-validation does not save a program.
+
+OCR text is cached per OCR model under `eval/.ocr_cache/<model>/`, so changing `OCR_MODEL` never reuses text from another model.
 
 ## Project Structure
 
