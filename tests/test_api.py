@@ -6,7 +6,7 @@ file upload, and response format.
 """
 
 import io
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
