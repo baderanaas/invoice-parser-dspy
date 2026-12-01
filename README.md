@@ -55,10 +55,10 @@ Invoice Image / PDF
 ┌───────────────────────────────────┐
 │  Stage 1: VisionOCR               │
 │                                   │
-│  Primary model (e.g. Gemini 2.5)  │
+│  Primary: Gemini 2.5 Flash        │
 │    │ fails or refuses?            │
 │    ▼                              │
-│  Fallback model (e.g. GPT-4o)     │
+│  Fallback: Gemini 3.5 Flash       │
 └────────┬──────────────────────────┘
          │  raw transcribed text
          ▼
@@ -68,10 +68,13 @@ Invoice Image / PDF
 │  InvoiceExtraction (Signature)    │
 │    │                              │
 │    ▼                              │
-│  ChainOfThought (reasoning)       │
+│  ChainOfThought, Gemini 2.5 Flash │
 │    │                              │
 │    ▼                              │
 │  Fallback number extraction       │  (if invoice_number is missing)
+│    │                              │
+│    ▼                              │
+│  Deterministic normalization      │  (day/month order, optional dates)
 └────────┬──────────────────────────┘
          │  structured data
          ▼
@@ -434,9 +437,38 @@ The harness runs the real OCR + DSPy pipeline and reports:
 - **Document exact match** and **required fields all correct** (invoice_number, date, vendor_name, total_amount, currency)
 - **Per-field accuracy**, per-document mismatches, pipeline failures, and per-stage latency (`ocr_s`, `extract_s`)
 
-OCR text is cached in `eval/.ocr_cache/` (keyed by file hash), so re-runs only pay for the extraction stage. A document that fails in the pipeline counts as all-fields-wrong rather than aborting the run.
+OCR text is cached in `eval/.ocr_cache/<ocr-model>/` (keyed by OCR model and file content), so re-runs only pay for the extraction stage and switching `OCR_MODEL` never reuses another model's text. Text produced by the fallback OCR model is never cached. A document that fails in the pipeline counts as all-fields-wrong rather than aborting the run.
+
+LLM output varies between calls, so compare configurations over several runs with DSPy's response cache off:
+
+```bash
+uv run python -m src.evaluation --no-lm-cache --repeats 6
+```
+
+This prints the mean and range of field accuracy and lists each error with how many runs it occurred in, which separates consistent failures from chance.
 
 The eval calls the configured LLM APIs and needs valid keys in `.env`; PDF samples need poppler (use Docker).
+
+### Results
+
+All runs on the 12 labeled samples, on the same cached `gemini-2.5-flash` OCR text unless noted, with the LM cache off.
+
+| Configuration | Runs | Field accuracy | Pipeline failures / run |
+|---|---|---|---|
+| Extraction `gpt-4o-mini`, original signature | 3 | 0.966 (0.961–0.969) | 0 |
+| Extraction `gpt-4o-mini`, typed `document_type` + sharper field rules | 6 | 0.971 (0.961–0.984) | 0 |
+| Same, but OCR by `gemini-3.5-flash` | 3 | 0.885 (0.787–0.969) | 1.0 |
+| **Extraction `gemini-2.5-flash`** | 3 | **1.000** | 0 |
+| Extraction `gemini-2.5-flash` + deterministic date-order fix | 3 | 0.997 (0.992–1.000) | 0 |
+
+What the runs showed:
+
+- **Extraction was the bottleneck, not OCR.** With `gpt-4o-mini`, three errors repeated in every run: vendor and customer swapped, a subtotal missed, and `12/02/2022` read month-first although the same document contains `23/02/2022`. The OCR text held the right values each time. Switching the extraction model to `gemini-2.5-flash` fixed all three.
+- **A stronger OCR model did not help.** `gemini-3.5-flash` transcribed the values correctly but emits markdown tables, which `gpt-4o-mini` misread (subtotals 8,000 and 29,445 instead of 7,800 and 29,745). The `total = subtotal + tax` validator rejected both documents instead of returning wrong numbers.
+- **Prompt rules had little effect on a weak model.** Typing `document_type` as a `Literal` stopped German labels from leaking through; the other rules did not change `gpt-4o-mini`'s output.
+- **DSPy few-shot optimization gave no measurable gain.** In 4-fold cross-validation (`gpt-4o-mini`), `BootstrapFewShot` scored 0.977 against the baseline's 0.966 with 2 wins, 2 losses and 8 ties, and a single-split program copied a customer name from one of its demos into another document. No optimized program is shipped.
+
+Mean latency per document with `gpt-4o-mini` extraction was about 7 s for OCR and 4 s for extraction.
 
 ## DSPy Optimization
 
@@ -471,15 +503,15 @@ invoice-parser-dspy/
 │   ├── main.py                 # FastAPI app and endpoints
 │   ├── models.py               # Pydantic models (InvoiceData, responses)
 │   ├── utils.py                # File validation and config helpers
-│   └── parsers/
-│       ├── __init__.py         # InvoiceParser (pipeline entry point)
-│       ├── ocr.py              # VisionOCR (image → raw text, with fallback)
-│       └── dspy_extractor.py   # DSPyExtractor (text → structured fields)
-├── tests/
-│   ├── test_api.py
-│   ├── test_dspy_parser.py
-│   ├── test_models.py
-│   └── test_utils.py
+│   ├── parsers/
+│   │   ├── __init__.py         # InvoiceParser (pipeline entry point)
+│   │   ├── ocr.py              # VisionOCR (image → raw text, with fallback)
+│   │   ├── dspy_extractor.py   # DSPyExtractor (text → structured fields)
+│   │   └── normalize.py        # Deterministic fixes (day/month order)
+│   ├── evaluation/             # Metrics, eval runner, OCR cache
+│   └── optimization/           # DSPy BootstrapFewShot and k-fold CV
+├── eval/ground_truth/          # Hand-labeled expected values per sample
+├── tests/                      # Unit tests (no LLM calls)
 ├── samples/                    # Sample invoice files
 ├── streamlit_app.py            # Browser UI
 ├── Dockerfile
@@ -500,8 +532,20 @@ Transcription and interpretation fail in different ways. Splitting them means ea
 **DSPy instead of hand-written prompts.**
 The task is declared as a `Signature` (typed inputs/outputs plus field descriptions), so the prompt can be re-compiled against labeled data rather than hand-tuned, and the model can be swapped without rewriting prompts. `ChainOfThought` adds a reasoning step for normalization (dates, tax rates, currency).
 
+**Gemini for every stage, chosen by measurement.**
+The extraction model was swapped from `gpt-4o-mini` to `gemini-2.5-flash` after the eval harness showed that the remaining errors came from extraction, not OCR (see [Results](#results)). One provider also means one API key and one billing account.
+
 **Fallback OCR model.**
-The primary vision model occasionally refuses or fails on a document. Refusals are detected by phrase matching and trigger the fallback model, so a single provider's behavior does not take the endpoint down. Phrase matching is a heuristic and can miss novel refusal wording.
+The primary vision model occasionally refuses or fails on a document. Refusals and errors trigger a second model (`gemini-3.5-flash`), so one model's behavior does not take the endpoint down. Both are Gemini models, so this does not protect against a Gemini-wide outage. Refusals are detected by phrase matching, which can miss novel wording.
+
+**Deterministic fixes in code, not prompt rules.**
+Day/month order is decided from the document itself: if any numeric date has a part above 12, the order is proven and any extracted date read the wrong way round is corrected. Without that evidence the model's answer is kept. Code applies the rule every time; a prompt rule is applied only as reliably as the model follows it.
+
+**Optional fields degrade, required fields fail.**
+An optional date that is not valid `YYYY-MM-DD` (e.g. `August 2025` as a service period) is dropped instead of rejecting the whole document. Required fields and the totals check still fail loudly.
+
+**Measure before optimizing.**
+Every change was compared on fixed OCR text over repeated runs, and DSPy optimization over cross-validation. Few-shot optimization did not beat the baseline on this data, so it is available (`make optimize`) but not used by default.
 
 **Pydantic as the contract, with business-rule validation.**
 `InvoiceData` enforces date formats and `total = subtotal + tax` (0.02 tolerance); line-item totals are recomputed from `quantity * unit_price`. Invalid LLM output fails loudly instead of returning plausible but wrong numbers. The cost is that a document with an inconsistent printed total is rejected rather than returned with a warning.
@@ -519,4 +563,5 @@ No per-template tuning, handles German and English and mixed layouts out of the 
 - **OCR quality** — very low-resolution or heavily stylized invoices may extract poorly
 - **Cost** — each invoice incurs LLM API costs (~$0.01–0.05 depending on model and document length)
 - **Unbounded batch concurrency** — `/parse-invoice` runs all files with `asyncio.gather`, so large batches can hit provider rate limits; add a semaphore or queue before heavy use
-- **Small labeled set** — only 12 hand-labeled documents exist, so accuracy figures are indicative, not statistically meaningful
+- **Small labeled set** — only 12 hand-labeled documents exist, so accuracy figures are indicative, not statistically meaningful; at 1.000 the set can no longer show whether a further change helps
+- **Single provider** — every stage runs on Gemini, so a Gemini outage stops the pipeline

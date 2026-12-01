@@ -212,3 +212,13 @@ __marimo__/
 # Evaluation artifacts
 eval/.ocr_cache/
 eval/results/
+
+# Generated DSPy programs (make optimize)
+artifacts/
+
+# Local graphify knowledge graph and its merge-driver attributes
+graphify-out/
+.gitattributes
+
+# Local Claude Code settings
+.claude/
