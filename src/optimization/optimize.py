@@ -12,6 +12,7 @@ Usage:
 import argparse
 import hashlib
 import json
+import logging
 import random
 from pathlib import Path
 from typing import Any, Optional
@@ -20,7 +21,10 @@ import dspy
 
 from src.evaluation.metrics import field_matches
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_PROGRAM_PATH = Path("artifacts/optimized_extractor.json")
+MIN_TRAIN_EXAMPLES = 4  # fewer than this and bootstrapping produces nothing useful
 _NULL_STRINGS = {"", "null", "none", "n/a", "na"}
 
 
@@ -93,7 +97,11 @@ def build_examples(
     """Turn labeled documents into DSPy examples (OCR text in, labels attached)."""
     examples = []
     for label in labels:
-        text = get_ocr_text(root / label["file"], cache_dir, ocr)
+        try:
+            text = get_ocr_text(root / label["file"], cache_dir, ocr)
+        except Exception as e:  # one unreadable document must not abort the run
+            logger.warning("Skipping %s: OCR failed: %s", label["file"], str(e)[:200])
+            continue
         ex = dspy.Example(
             invoice_text=text,
             extract_line_items=True,
@@ -162,7 +170,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     extractor = DSPyExtractor()  # configures the LM
     baseline = extractor.extractor
 
-    examples = build_examples(load_ground_truth(args.ground_truth), args.root, args.ocr_cache)
+    labels = load_ground_truth(args.ground_truth)
+    examples = build_examples(labels, args.root, args.ocr_cache)
+    if len(examples) < len(labels):
+        print(f"warning: {len(labels) - len(examples)} document(s) skipped (OCR failed)")
+    if len(examples) < args.val_size + MIN_TRAIN_EXAMPLES:
+        print(
+            f"error: only {len(examples)} usable document(s); need at least "
+            f"{args.val_size + MIN_TRAIN_EXAMPLES} ({MIN_TRAIN_EXAMPLES} train + "
+            f"{args.val_size} validation). Fix the OCR errors above and re-run."
+        )
+        return 1
     trainset, valset = split_examples(examples, args.val_size, args.seed)
     print(f"train={len(trainset)} val={len(valset)}")
 

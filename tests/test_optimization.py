@@ -77,6 +77,12 @@ class TestDataset:
         assert set(examples[0].inputs().keys()) == {"invoice_text", "extract_line_items"}
         assert "invoice_number" in examples[0].expected
 
+    def test_ocr_failure_skips_document(self, tmp_path):
+        ocr = Mock()
+        ocr.extract_text.side_effect = [ValueError("boom")] + ["text"] * 20
+        examples = build_examples(load_ground_truth(GT_DIR), ROOT, tmp_path, ocr)
+        assert len(examples) == 11
+
     def test_split_is_deterministic_and_disjoint(self):
         examples = [_example({"a": i}) for i in range(10)]
         t1, v1 = split_examples(examples, 3, seed=1)
@@ -89,6 +95,23 @@ class TestDataset:
     def test_split_rejects_bad_val_size(self, val_size):
         with pytest.raises(ValueError):
             split_examples([_example({"a": i}) for i in range(10)], val_size)
+
+
+class TestMainGuard:
+    def test_refuses_to_run_with_too_few_documents(self, tmp_path, capsys):
+        from src.optimization import optimize as opt
+
+        out = tmp_path / "prog.json"
+        with (
+            patch("src.parsers.dspy_extractor.dspy"),
+            patch.object(opt, "build_examples", return_value=[_example({"a": 1})] * 3),
+        ):
+            code = opt.main(
+                ["--ground-truth", str(GT_DIR), "--output", str(out), "--val-size", "2"]
+            )
+        assert code == 1
+        assert not out.exists()
+        assert "usable document" in capsys.readouterr().out
 
 
 class TestLoadOptimizedProgram:
