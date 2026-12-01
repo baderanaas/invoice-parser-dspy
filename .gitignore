@@ -212,3 +212,6 @@ __marimo__/
 # Evaluation artifacts
 eval/.ocr_cache/
 eval/results/
+
+# Generated DSPy programs (make optimize)
+artifacts/
