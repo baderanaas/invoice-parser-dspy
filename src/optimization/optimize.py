@@ -203,6 +203,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     examples = build_examples(labels, args.root, args.ocr_cache)
     if len(examples) < len(labels):
         print(f"warning: {len(labels) - len(examples)} document(s) skipped (OCR failed)")
+    if examples:
+        try:
+            baseline(**examples[0].inputs())
+        except Exception as e:
+            print(f"error: the extraction model {extractor.model} failed on a test call: {e}")
+            return 1
     if args.cv:
         return run_cross_validation(baseline, examples, args)
     if len(examples) < args.val_size + MIN_TRAIN_EXAMPLES:

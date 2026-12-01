@@ -113,6 +113,41 @@ class TestMainGuard:
         assert not out.exists()
         assert "usable document" in capsys.readouterr().out
 
+    @pytest.mark.parametrize("extra_args", [[], ["--cv", "4"]])
+    def test_unreachable_model_stops_before_scoring(self, tmp_path, capsys, extra_args):
+        from src.optimization import optimize as opt
+
+        out = tmp_path / "prog.json"
+        with (
+            patch("src.parsers.dspy_extractor.dspy") as mock_dspy,
+            patch.object(opt, "build_examples", return_value=[_example({"a": 1})] * 12),
+            patch.object(opt, "run_cross_validation") as cv,
+            patch.object(opt, "optimize") as compile_program,
+        ):
+            mock_dspy.ChainOfThought.return_value.side_effect = RuntimeError(
+                "404 model is no longer available"
+            )
+            code = opt.main(["--ground-truth", str(GT_DIR), "--output", str(out), *extra_args])
+
+        assert code == 1
+        assert not out.exists()
+        cv.assert_not_called()
+        compile_program.assert_not_called()
+        assert "404 model is no longer available" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("extra_args", [[], ["--cv", "4"]])
+    def test_no_usable_documents_exits_without_crashing(self, tmp_path, extra_args):
+        from src.optimization import optimize as opt
+
+        with (
+            patch("src.parsers.dspy_extractor.dspy"),
+            patch.object(opt, "build_examples", return_value=[]),
+        ):
+            code = opt.main(
+                ["--ground-truth", str(GT_DIR), "--output", str(tmp_path / "p.json"), *extra_args]
+            )
+        assert code == 1
+
 
 class TestLoadOptimizedProgram:
     def _make(self):
