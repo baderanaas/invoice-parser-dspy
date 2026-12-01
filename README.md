@@ -225,7 +225,7 @@ All configuration is via environment variables. Copy `.env.example` to `.env` to
 | Variable | Default | Description |
 |---|---|---|
 | `LLM_MODEL` | `openai/gpt-4o-mini` | DSPy extraction model (`provider/model-name`) |
-| `OCR_MODEL` | `gemini/gemini-2.5-pro` | Primary vision model for OCR |
+| `OCR_MODEL` | `gemini/gemini-2.5-flash` | Primary vision model for OCR |
 | `OCR_FALLBACK_MODEL` | `openai/gpt-4o-mini` | Fallback vision model if primary fails or refuses |
 | `OPENAI_API_KEY` | — | Required for OpenAI models |
 | `GEMINI_API_KEY` | — | Required for Gemini models |
@@ -238,8 +238,8 @@ All configuration is via environment variables. Copy `.env.example` to `.env` to
 
 | Use case | `OCR_MODEL` | `LLM_MODEL` |
 |---|---|---|
-| Best quality | `gemini/gemini-2.5-pro` | `openai/gpt-4o` |
-| Cost-efficient | `gemini/gemini-2.5-pro` | `openai/gpt-4o-mini` |
+| Best quality | `gemini/gemini-2.5-flash` | `openai/gpt-4o` |
+| Cost-efficient | `gemini/gemini-2.5-flash` | `openai/gpt-4o-mini` |
 | OpenAI only | `openai/gpt-4o` | `openai/gpt-4o-mini` |
 | Local / free | `ollama_chat/llama3.2-vision` | `ollama_chat/llama3.2` |
 
