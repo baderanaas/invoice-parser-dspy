@@ -1,5 +1,7 @@
 # Invoice Parser API
 
+[![CI](https://github.com/baderanaas/invoice-parser-dspy/actions/workflows/ci.yml/badge.svg)](https://github.com/baderanaas/invoice-parser-dspy/actions/workflows/ci.yml)
+
 An AI pipeline that converts unstructured invoice images and PDFs into structured JSON. Built with DSPy for declarative LLM programming, FastAPI for serving, and Pydantic for schema validation.
 
 ## Table of Contents
@@ -16,6 +18,8 @@ An AI pipeline that converts unstructured invoice images and PDFs into structure
 - [Testing](#testing)
 - [Evaluation](#evaluation)
 - [Project Structure](#project-structure)
+- [Design Decisions](#design-decisions)
+- [Known Limitations](#known-limitations)
 
 ---
 
@@ -475,9 +479,31 @@ invoice-parser-dspy/
 
 ---
 
+## Design Decisions
+
+**Two stages (vision OCR, then text extraction) instead of one multimodal call.**
+Transcription and interpretation fail in different ways. Splitting them means each stage can use a different model, the OCR text can be cached and inspected, and extraction errors can be debugged (and evaluated) without paying for the vision call again. The trade-off is two LLM calls per document, so higher latency and cost than a single pass.
+
+**DSPy instead of hand-written prompts.**
+The task is declared as a `Signature` (typed inputs/outputs plus field descriptions), so the prompt can be re-compiled against labeled data rather than hand-tuned, and the model can be swapped without rewriting prompts. `ChainOfThought` adds a reasoning step for normalization (dates, tax rates, currency).
+
+**Fallback OCR model.**
+The primary vision model occasionally refuses or fails on a document. Refusals are detected by phrase matching and trigger the fallback model, so a single provider's behavior does not take the endpoint down. Phrase matching is a heuristic and can miss novel refusal wording.
+
+**Pydantic as the contract, with business-rule validation.**
+`InvoiceData` enforces date formats and `total = subtotal + tax` (0.02 tolerance); line-item totals are recomputed from `quantity * unit_price`. Invalid LLM output fails loudly instead of returning plausible but wrong numbers. The cost is that a document with an inconsistent printed total is rejected rather than returned with a warning.
+
+**Focused retry for the invoice number.**
+`invoice_number` is the field most often returned as `N/A`, so a second, narrower signature retries only that field before the document is failed.
+
+**Vision LLM instead of Tesseract or a layout model.**
+No per-template tuning, handles German and English and mixed layouts out of the box. A layout-aware model (e.g. LayoutLM) would be cheaper and more predictable at high volume but needs labeled training data; the labeled set in `eval/ground_truth/` is a starting point for that comparison.
+
 ## Known Limitations
 
 - **No authentication** — the API is open; add auth before exposing publicly
 - **No persistence** — parsed results are returned but not stored
 - **OCR quality** — very low-resolution or heavily stylized invoices may extract poorly
 - **Cost** — each invoice incurs LLM API costs (~$0.01–0.05 depending on model and document length)
+- **Unbounded batch concurrency** — `/parse-invoice` runs all files with `asyncio.gather`, so large batches can hit provider rate limits; add a semaphore or queue before heavy use
+- **Small labeled set** — only 12 hand-labeled documents exist, so accuracy figures are indicative, not statistically meaningful

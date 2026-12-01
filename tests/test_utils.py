@@ -5,7 +5,6 @@ Tests image validation, file handling, and configuration helpers.
 """
 
 import io
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest

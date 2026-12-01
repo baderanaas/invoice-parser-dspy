@@ -256,7 +256,7 @@ class DSPyExtractor:
             )
 
             # Debug logging for LLM response - log ALL required fields
-            logger.info(f"LLM extraction results:")
+            logger.info("LLM extraction results:")
             logger.info(f"  invoice_number: {repr(result.invoice_number)}")
             logger.info(f"  date: {repr(result.date)}")
             logger.info(f"  vendor_name: {repr(result.vendor_name)}")

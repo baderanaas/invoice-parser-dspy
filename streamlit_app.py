@@ -4,8 +4,6 @@ Streamlit frontend for Invoice Parser API.
 Run with: streamlit run streamlit_app.py
 """
 
-import io
-from pathlib import Path
 
 import requests
 import streamlit as st
