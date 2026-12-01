@@ -1,0 +1,19 @@
+{
+  "file": "samples/Invoice1.png",
+  "expected": {
+    "invoice_number": "RE-2025-08-451",
+    "date": "2025-08-26",
+    "vendor_name": "Präzisionstechnik Schmitt GmbH",
+    "total_amount": 35396.55,
+    "currency": "EUR",
+    "subtotal": 29745.0,
+    "tax_rate": 19.0,
+    "tax_amount": 5651.55,
+    "customer_name": "Daimler Truck AG",
+    "po_number": "4500123456",
+    "supplier_number": "L-78910",
+    "delivery_location": "Werk Wörth, Tor 5",
+    "document_type": "invoice",
+    "line_item_count": 2
+  }
+}

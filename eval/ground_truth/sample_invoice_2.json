@@ -1,0 +1,13 @@
+{
+  "file": "samples/sample_invoice_2.pdf",
+  "expected": {
+    "invoice_number": "DS-2024-0042",
+    "date": "2024-02-20",
+    "vendor_name": "Digital Solutions Ltd.",
+    "total_amount": 10400.0,
+    "currency": "USD",
+    "customer_name": "ABC Corporation",
+    "document_type": "invoice",
+    "line_item_count": 3
+  }
+}

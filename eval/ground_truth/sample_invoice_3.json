@@ -1,0 +1,12 @@
+{
+  "file": "samples/sample_invoice_3.pdf",
+  "expected": {
+    "invoice_number": "UK-2024-789",
+    "date": "2024-01-10",
+    "vendor_name": "Office Supplies Co.",
+    "total_amount": 545.5,
+    "currency": "GBP",
+    "document_type": "invoice",
+    "line_item_count": 3
+  }
+}

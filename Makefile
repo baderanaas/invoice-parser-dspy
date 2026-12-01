@@ -1,4 +1,4 @@
-.PHONY: help install dev test test-models test-coverage lint format clean run-api run-frontend run-both generate-samples docker-build docker-run show-fields validate-samples
+.PHONY: eval help install dev test test-models test-coverage lint format clean run-api run-frontend run-both generate-samples docker-build docker-run show-fields validate-samples
 
 # Default target
 help:
@@ -15,6 +15,8 @@ help:
 	@echo "  make test             - Run all tests"
 	@echo "  make test-models      - Run model tests only"
 	@echo "  make test-coverage    - Run tests with coverage report"
+	@echo ""
+	@echo "  make eval             - Evaluate pipeline vs ground truth (calls LLM APIs)"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make lint             - Run linter (ruff)"
@@ -60,6 +62,11 @@ test-coverage:
 	uv run pytest --cov=src --cov-report=html --cov-report=term
 	@echo ""
 	@echo "Coverage report generated in htmlcov/index.html"
+
+# Evaluation (hits the real LLM APIs; OCR text is cached in eval/.ocr_cache)
+eval:
+	@echo "Evaluating pipeline on labeled samples..."
+	uv run python -m src.evaluation --output eval/results/latest.json
 
 # Code quality
 lint:

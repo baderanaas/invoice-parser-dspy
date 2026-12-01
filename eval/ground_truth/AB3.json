@@ -1,0 +1,14 @@
+{
+  "file": "samples/AB3.png",
+  "expected": {
+    "invoice_number": "AU312",
+    "date": "2022-07-05",
+    "vendor_name": "Service GmbH",
+    "currency": "EUR",
+    "delivery_date": "2022-12-25",
+    "customer_name": "Musterholding GmbH",
+    "document_type": "order_confirmation",
+    "line_item_count": 2
+  },
+  "notes": "No grand total printed (lines sum to 3400.00); total_amount intentionally not scored. 'date' = Auftragsdatum."
+}

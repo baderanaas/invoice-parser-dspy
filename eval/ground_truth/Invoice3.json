@@ -1,0 +1,18 @@
+{
+  "file": "samples/Invoice3.png",
+  "expected": {
+    "invoice_number": "1234",
+    "date": "2021-06-23",
+    "vendor_name": "Beispiel Firma",
+    "total_amount": 1606.5,
+    "currency": "EUR",
+    "due_date": "2021-07-07",
+    "subtotal": 1350.0,
+    "tax_rate": 19.0,
+    "tax_amount": 256.5,
+    "customer_name": "Beispiel Kunde",
+    "document_type": "invoice",
+    "line_item_count": 2
+  },
+  "notes": "Source image prints the number as 'Rechnunsnummer: 1234' (typo in the image)."
+}
