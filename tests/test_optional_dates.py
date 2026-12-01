@@ -65,7 +65,7 @@ class TestOptionalDatesInExtraction:
     def test_free_text_date_is_dropped_not_fatal(self, field):
         data = _extract(**{field: "August 2025"})
         assert getattr(data, field) is None
-        assert data.invoice_number == "INV-1"  # rest of the document survives
+        assert data.invoice_number == "INV-1"
 
     @pytest.mark.parametrize("field", OPTIONAL_DATES)
     def test_valid_date_is_kept(self, field):

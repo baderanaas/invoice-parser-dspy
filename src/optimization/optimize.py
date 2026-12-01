@@ -10,7 +10,6 @@ Usage:
 """
 
 import argparse
-import hashlib
 import json
 import logging
 import random
@@ -19,12 +18,14 @@ from typing import Any, Optional
 
 import dspy
 
+from src.evaluation.cache import disable_lm_cache, get_ocr_text
 from src.evaluation.metrics import field_matches
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROGRAM_PATH = Path("artifacts/optimized_extractor.json")
-MIN_TRAIN_EXAMPLES = 4  # fewer than this and bootstrapping produces nothing useful
+MIN_TRAIN_EXAMPLES = 4
+BOOTSTRAP_PASS_SCORE = 0.9
 _NULL_STRINGS = {"", "null", "none", "n/a", "na"}
 
 
@@ -71,24 +72,8 @@ def extraction_metric(example: dspy.Example, pred: Any, trace: Any = None) -> fl
     flat = _prediction_to_flat(pred)
     correct = sum(field_matches(k, v, flat.get(k)) for k, v in expected.items())
     score = correct / len(expected)
-    # During bootstrapping DSPy needs a pass/fail signal: only keep near-perfect traces
-    return score >= 0.9 if trace is not None else score
-
-
-def get_ocr_text(path: Path, cache_dir: Path, ocr: Any = None) -> str:
-    """Return OCR text for ``path``, using an on-disk cache keyed by content hash."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
-    cache_file = cache_dir / f"{path.stem}-{digest}.txt"
-    if cache_file.exists():
-        return cache_file.read_text(encoding="utf-8")
-    if ocr is None:
-        from src.parsers.ocr import VisionOCR
-
-        ocr = VisionOCR()
-    text = ocr.extract_text(path)
-    cache_file.write_text(text, encoding="utf-8")
-    return text
+    is_bootstrapping = trace is not None
+    return score >= BOOTSTRAP_PASS_SCORE if is_bootstrapping else score
 
 
 def build_examples(
@@ -99,7 +84,7 @@ def build_examples(
     for label in labels:
         try:
             text = get_ocr_text(root / label["file"], cache_dir, ocr)
-        except Exception as e:  # one unreadable document must not abort the run
+        except Exception as e:
             logger.warning("Skipping %s: OCR failed: %s", label["file"], str(e)[:200])
             continue
         ex = dspy.Example(
@@ -123,16 +108,17 @@ def split_examples(
     return shuffled[val_size:], shuffled[:val_size]
 
 
+def score_example(program: Any, ex: dspy.Example) -> float:
+    """Metric score of ``program`` on one example (a failed call scores 0)."""
+    try:
+        return extraction_metric(ex, program(**ex.inputs()))
+    except Exception:
+        return 0.0
+
+
 def score_program(program: Any, devset: list[dspy.Example]) -> float:
     """Mean metric score of ``program`` over ``devset`` (failures score 0)."""
-    total = 0.0
-    for ex in devset:
-        try:
-            pred = program(**ex.inputs())
-            total += extraction_metric(ex, pred)
-        except Exception:
-            pass
-    return total / len(devset) if devset else 0.0
+    return sum(score_example(program, ex) for ex in devset) / len(devset) if devset else 0.0
 
 
 def optimize(
@@ -151,6 +137,34 @@ def optimize(
     return teleprompter.compile(program, trainset=trainset)
 
 
+def run_cross_validation(baseline: Any, examples: list, args: argparse.Namespace) -> int:
+    """Print paired baseline-vs-optimized scores from K-fold cross-validation."""
+    from src.optimization.crossval import cross_validate, summarize
+
+    if len(examples) < args.cv * 2:
+        print(f"error: {len(examples)} usable document(s) is too few for {args.cv}-fold CV")
+        return 1
+    rows = cross_validate(
+        baseline,
+        examples,
+        compile_fn=lambda prog, train: optimize(prog, train, args.max_demos),
+        score_fn=score_example,
+        k=args.cv,
+        seed=args.seed,
+    )
+    for r in sorted(rows, key=lambda r: r["file"]):
+        flag = "+" if r["optimized"] > r["baseline"] else "-" if r["optimized"] < r["baseline"] else " "
+        print(f"{flag} fold{r['fold']} {r['file']:<32} baseline={r['baseline']:.3f} optimized={r['optimized']:.3f}")
+    s = summarize(rows)
+    print(
+        f"\n{args.cv}-fold CV over {s['documents']} documents: "
+        f"baseline={s['baseline_mean']:.3f} optimized={s['optimized_mean']:.3f} "
+        f"diff={s['mean_diff']:+.3f} (sd {s['diff_stdev']:.3f}); "
+        f"wins={s['wins']} losses={s['losses']} ties={s['ties']}"
+    )
+    return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Optimize the DSPy extraction program")
     ap.add_argument("--root", type=Path, default=Path("."))
@@ -160,6 +174,19 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--val-size", type=int, default=4, help="Held-out documents")
     ap.add_argument("--max-demos", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--cv",
+        type=int,
+        default=0,
+        metavar="K",
+        help="Run K-fold cross-validation (baseline vs optimized, every document held out "
+        "once) instead of a single split; nothing is saved",
+    )
+    ap.add_argument(
+        "--no-lm-cache",
+        action="store_true",
+        help="Disable DSPy's LM response cache so repeated runs are independent",
+    )
     args = ap.parse_args(argv)
 
     from dotenv import load_dotenv
@@ -167,13 +194,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     load_dotenv()
     from src.parsers.dspy_extractor import DSPyExtractor
 
-    extractor = DSPyExtractor()  # configures the LM
+    extractor = DSPyExtractor()
+    if args.no_lm_cache:
+        disable_lm_cache()
     baseline = extractor.extractor
 
     labels = load_ground_truth(args.ground_truth)
     examples = build_examples(labels, args.root, args.ocr_cache)
     if len(examples) < len(labels):
         print(f"warning: {len(labels) - len(examples)} document(s) skipped (OCR failed)")
+    if args.cv:
+        return run_cross_validation(baseline, examples, args)
     if len(examples) < args.val_size + MIN_TRAIN_EXAMPLES:
         print(
             f"error: only {len(examples)} usable document(s); need at least "
