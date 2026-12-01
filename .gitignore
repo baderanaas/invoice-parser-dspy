@@ -215,3 +215,7 @@ eval/results/
 
 # Generated DSPy programs (make optimize)
 artifacts/
+
+# Local graphify knowledge graph and its merge-driver attributes
+graphify-out/
+.gitattributes
