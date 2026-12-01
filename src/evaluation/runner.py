@@ -127,6 +127,52 @@ def format_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def summarize_runs(reports: list[dict]) -> dict:
+    """Aggregate several evaluation runs of the same program.
+
+    ``unstable_errors`` maps ``file: field`` to the number of runs it was wrong in,
+    so a field that fails every time is distinguishable from one that fails by chance.
+    """
+    accuracies = [r["field_accuracy"] for r in reports]
+    error_counts: dict[str, int] = {}
+    failure_messages: dict[str, str] = {}
+    for report in reports:
+        for doc in report["documents_detail"]:
+            if doc["failed"]:
+                key = f"{doc['file']}: PIPELINE FAILURE"
+                error_counts[key] = error_counts.get(key, 0) + 1
+                failure_messages.setdefault(key, " ".join((doc["error"] or "").split())[:300])
+            for field_name in doc["mismatches"]:
+                key = f"{doc['file']}: {field_name}"
+                error_counts[key] = error_counts.get(key, 0) + 1
+    return {
+        "runs": len(reports),
+        "accuracy_mean": sum(accuracies) / len(accuracies),
+        "accuracy_min": min(accuracies),
+        "accuracy_max": max(accuracies),
+        "failures_mean": sum(r["pipeline_failures"] for r in reports) / len(reports),
+        "exact_match_mean": sum(r["document_exact_match"] for r in reports) / len(reports),
+        "unstable_errors": dict(sorted(error_counts.items(), key=lambda kv: -kv[1])),
+        "failure_messages": failure_messages,
+    }
+
+
+def format_run_summary(summary: dict) -> str:
+    """Render a ``summarize_runs`` result as text."""
+    lines = [
+        f"runs={summary['runs']} "
+        f"accuracy mean={summary['accuracy_mean']:.3f} "
+        f"(min {summary['accuracy_min']:.3f}, max {summary['accuracy_max']:.3f}) "
+        f"exact-match mean={summary['exact_match_mean']:.3f} "
+        f"pipeline failures/run={summary['failures_mean']:.2f}"
+    ]
+    for key, count in summary["unstable_errors"].items():
+        lines.append(f"  wrong in {count}/{summary['runs']} runs: {key}")
+    for key, message in summary["failure_messages"].items():
+        lines.append(f"  {key} -> {message}")
+    return "\n".join(lines)
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         description="Evaluate the invoice pipeline on labeled samples"
@@ -141,12 +187,24 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Disable DSPy's LM response cache so repeated runs are independent",
     )
+    ap.add_argument(
+        "--repeats",
+        type=int,
+        default=1,
+        help="Run the evaluation N times and report the spread (use with --no-lm-cache)",
+    )
     args = ap.parse_args(argv)
 
     labels = load_ground_truth(args.ground_truth)[: args.limit]
     predict = build_pipeline_predictor(args.ocr_cache)
     if args.no_lm_cache:
         disable_lm_cache()
+
+    if args.repeats > 1:
+        reports = [run_evaluation(labels, predict, args.root)[1] for _ in range(args.repeats)]
+        print(format_run_summary(summarize_runs(reports)))
+        return 0
+
     _, report = run_evaluation(labels, predict, args.root)
 
     print(format_markdown(report))

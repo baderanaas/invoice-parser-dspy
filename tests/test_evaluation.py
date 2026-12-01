@@ -3,6 +3,7 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 
 from src.evaluation.metrics import (
     aggregate,
@@ -13,8 +14,10 @@ from src.evaluation.metrics import (
 from src.evaluation.runner import (
     build_pipeline_predictor,
     format_markdown,
+    format_run_summary,
     load_ground_truth,
     run_evaluation,
+    summarize_runs,
 )
 
 GT_DIR = Path(__file__).parent.parent / "eval" / "ground_truth"
@@ -133,6 +136,49 @@ class TestRunEvaluation:
         _, report = run_evaluation(labels, lambda p: (None, "x", {}), ROOT)
         md = format_markdown(report)
         assert "Field accuracy" in md and "| `invoice_number` |" in md
+
+
+class TestRepeatedRuns:
+    def _report(self, accuracy, mismatches=(), failed=()):
+        details = [
+            {"file": "a.png", "failed": False, "mismatches": {m: {} for m in mismatches}},
+            {
+                "file": "b.png",
+                "failed": "b.png" in failed,
+                "error": "boom" if "b.png" in failed else None,
+                "mismatches": {},
+            },
+        ]
+        return {
+            "field_accuracy": accuracy,
+            "document_exact_match": 0.5,
+            "pipeline_failures": len(failed),
+            "documents_detail": details,
+        }
+
+    def test_summarize_counts_unstable_errors(self):
+        reports = [
+            self._report(0.9, mismatches=["date"]),
+            self._report(1.0),
+            self._report(0.8, mismatches=["date", "currency"], failed=["b.png"]),
+        ]
+        s = summarize_runs(reports)
+        assert s["runs"] == 3
+        assert s["accuracy_mean"] == pytest.approx(0.9)
+        assert (s["accuracy_min"], s["accuracy_max"]) == (0.8, 1.0)
+        assert s["failures_mean"] == pytest.approx(1 / 3)
+        assert s["unstable_errors"]["a.png: date"] == 2
+        assert s["unstable_errors"]["a.png: currency"] == 1
+        assert s["unstable_errors"]["b.png: PIPELINE FAILURE"] == 1
+        assert s["failure_messages"]["b.png: PIPELINE FAILURE"] == "boom"
+
+    def test_errors_sorted_most_frequent_first(self):
+        reports = [self._report(0.9, ["x"]), self._report(0.9, ["x", "y"])]
+        assert list(summarize_runs(reports)["unstable_errors"])[0] == "a.png: x"
+
+    def test_format_mentions_run_counts(self):
+        text = format_run_summary(summarize_runs([self._report(0.9, ["date"]), self._report(1.0)]))
+        assert "runs=2" in text and "wrong in 1/2 runs: a.png: date" in text
 
 
 class TestPipelinePredictor:
