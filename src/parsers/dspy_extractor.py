@@ -7,6 +7,8 @@ Uses DSPy Signatures and ChainOfThought for extracting structured data.
 import json
 import logging
 import os
+import re
+from datetime import date
 from typing import Optional
 
 import dspy
@@ -14,6 +16,23 @@ import dspy
 from src.models import InvoiceData, InvoiceLineItem
 
 logger = logging.getLogger(__name__)
+
+
+def _to_iso_date(value: str) -> str:
+    """Return ``value`` if it is a valid YYYY-MM-DD date, else raise ValueError.
+
+    Used for OPTIONAL date fields: ``parse_optional`` turns the error into ``None`` so a
+    free-text date like 'August 2025' drops that one field instead of failing the document.
+    """
+    text = str(value).strip()
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            raise ValueError("not YYYY-MM-DD")
+        date.fromisoformat(text)
+    except ValueError:
+        logger.warning(f"Dropping optional date that is not YYYY-MM-DD: {value!r}")
+        raise ValueError(f"invalid ISO date: {value!r}") from None
+    return text
 
 
 class InvoiceExtraction(dspy.Signature):
@@ -381,9 +400,9 @@ class DSPyExtractor:
                 line_items=line_items,
                 # Document metadata
                 document_type=parse_optional(result.document_type),
-                service_date=parse_optional(result.service_date),
-                due_date=parse_optional(result.due_date),
-                delivery_date=parse_optional(result.delivery_date),
+                service_date=parse_optional(result.service_date, _to_iso_date),
+                due_date=parse_optional(result.due_date, _to_iso_date),
+                delivery_date=parse_optional(result.delivery_date, _to_iso_date),
                 contact_person=parse_optional(result.contact_person),
                 # Customer information
                 customer_name=parse_optional(result.customer_name),
