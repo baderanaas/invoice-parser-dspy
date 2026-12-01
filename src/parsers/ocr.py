@@ -3,7 +3,7 @@ Vision-based OCR for invoice text extraction.
 
 Uses a configurable primary vision model with an optional fallback.
 Set OCR_MODEL and OCR_FALLBACK_MODEL environment variables to control which models are used.
-Defaults: primary=gemini/gemini-2.5-pro, fallback=openai/gpt-4o-mini.
+Defaults: primary=gemini/gemini-2.5-flash, fallback=gemini/gemini-3.5-flash.
 """
 
 import base64
@@ -60,13 +60,13 @@ class VisionOCR:
     Vision-based OCR with a primary model and an optional fallback.
 
     Configure via environment variables:
-        OCR_MODEL          Primary vision model (default: gemini/gemini-2.5-pro)
-        OCR_FALLBACK_MODEL Fallback if primary refuses (default: openai/gpt-4o-mini)
+        OCR_MODEL          Primary vision model (default: gemini/gemini-2.5-flash)
+        OCR_FALLBACK_MODEL Fallback if primary refuses (default: gemini/gemini-3.5-flash)
     """
 
     def __init__(self):
-        self.primary_model = os.getenv("OCR_MODEL", "gemini/gemini-2.5-pro")
-        self.fallback_model = os.getenv("OCR_FALLBACK_MODEL", "openai/gpt-4o-mini")
+        self.primary_model = os.getenv("OCR_MODEL", "gemini/gemini-2.5-flash")
+        self.fallback_model = os.getenv("OCR_FALLBACK_MODEL", "gemini/gemini-3.5-flash")
         self.fallback_used = False
 
     def extract_text(self, file_path: Path) -> str:

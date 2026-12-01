@@ -171,11 +171,10 @@ The parser extracts up to 28 fields per document.
 cp .env.example .env
 ```
 
-Edit `.env` and add your API keys:
+Edit `.env` and add your Gemini API key (every stage runs on Gemini):
 
 ```env
 GEMINI_API_KEY=your-gemini-api-key
-OPENAI_API_KEY=your-openai-api-key
 ```
 
 ### 2. Start the API (Docker)
@@ -225,26 +224,14 @@ All configuration is via environment variables. Copy `.env.example` to `.env` to
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLM_MODEL` | `openai/gpt-4o-mini` | DSPy extraction model (`provider/model-name`) |
-| `OCR_MODEL` | `gemini/gemini-2.5-pro` | Primary vision model for OCR |
-| `OCR_FALLBACK_MODEL` | `openai/gpt-4o-mini` | Fallback vision model if primary fails or refuses |
-| `OPENAI_API_KEY` | — | Required for OpenAI models |
-| `GEMINI_API_KEY` | — | Required for Gemini models |
-| `ANTHROPIC_API_KEY` | — | Required for Anthropic/Claude models |
-| `OLLAMA_API_BASE` | `http://localhost:11434` | Ollama server URL (local models) |
+| `GEMINI_API_KEY` | — | Required; every stage runs on Gemini |
+| `LLM_MODEL` | `gemini/gemini-2.5-flash` | DSPy extraction model (`provider/model-name`) |
+| `OCR_MODEL` | `gemini/gemini-2.5-flash` | Primary vision model for OCR |
+| `OCR_FALLBACK_MODEL` | `gemini/gemini-3.5-flash` | Fallback vision model if primary fails or refuses |
 | `MAX_FILE_SIZE_MB` | `10` | Maximum upload size in MB |
 | `API_TIMEOUT_SECONDS` | `60` | LLM call timeout in seconds |
 
-### Recommended Model Combinations
-
-| Use case | `OCR_MODEL` | `LLM_MODEL` |
-|---|---|---|
-| Best quality | `gemini/gemini-2.5-pro` | `openai/gpt-4o` |
-| Cost-efficient | `gemini/gemini-2.5-pro` | `openai/gpt-4o-mini` |
-| OpenAI only | `openai/gpt-4o` | `openai/gpt-4o-mini` |
-| Local / free | `ollama_chat/llama3.2-vision` | `ollama_chat/llama3.2` |
-
-> **Note:** `gpt-4o-mini` occasionally refuses OCR tasks on certain document types. Use `gpt-4o` as the fallback if you see refusal errors.
+Models are called through LiteLLM, so another provider can be swapped in by changing the `provider/model-name` values and adding that provider's API key, but the defaults and the evaluation results assume Gemini.
 
 ---
 
@@ -343,7 +330,7 @@ curl -X POST http://localhost:8000/parse-invoice \
 {
   "status": "healthy",
   "parser": "ready",
-  "model": "openai/gpt-4o-mini"
+  "model": "gemini/gemini-2.5-flash"
 }
 ```
 

@@ -35,7 +35,7 @@ class InvoiceParser:
         Initialize the invoice parser.
 
         Args:
-            model: LLM model identifier for DSPy extraction (e.g., "openai/gpt-4o-mini")
+            model: LLM model identifier for DSPy extraction (e.g., "gemini/gemini-2.5-flash")
             api_key: API key for the LLM provider
         """
         self.ocr = VisionOCR()

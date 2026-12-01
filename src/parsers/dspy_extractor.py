@@ -184,10 +184,10 @@ class DSPyExtractor:
         Initialize the DSPy extractor.
 
         Args:
-            model: LLM model identifier (e.g., "openai/gpt-4o-mini")
+            model: LLM model identifier (e.g., "gemini/gemini-2.5-flash")
             api_key: API key for the LLM provider
         """
-        self.model = model or os.getenv("LLM_MODEL", "openai/gpt-4o-mini")
+        self.model = model or os.getenv("LLM_MODEL", "gemini/gemini-2.5-flash")
         self.api_key = self._get_api_key(api_key)
 
         self._configure_dspy()
