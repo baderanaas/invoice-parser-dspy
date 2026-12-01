@@ -94,7 +94,7 @@ with st.sidebar:
     st.markdown("### ℹ️ About")
     st.markdown(
         "This app uses **DSPy** for robust LLM-based invoice parsing "
-        "with vision-capable models like Gemini and GPT-4o-mini."
+        "with Gemini: vision OCR, then structured extraction."
     )
 
 

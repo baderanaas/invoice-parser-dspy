@@ -4,6 +4,8 @@
 
 An AI pipeline that converts unstructured invoice images and PDFs into structured JSON. Built with DSPy for declarative LLM programming, FastAPI for serving, and Pydantic for schema validation.
 
+![Demo: a German invoice is uploaded in the Streamlit UI and parsed into structured fields and line items](docs/demo.gif)
+
 ## Table of Contents
 
 - [Overview](#overview)
