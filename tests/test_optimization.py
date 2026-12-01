@@ -119,7 +119,7 @@ class TestLoadOptimizedProgram:
         from src.parsers.dspy_extractor import DSPyExtractor
 
         with patch("src.parsers.dspy_extractor.dspy"):
-            return DSPyExtractor(model="openai/gpt-4o-mini", api_key="k")
+            return DSPyExtractor(model="gemini/gemini-2.5-flash", api_key="k")
 
     def test_no_env_var_does_not_load(self, monkeypatch):
         monkeypatch.delenv("DSPY_PROGRAM_PATH", raising=False)
@@ -146,5 +146,5 @@ class TestLoadOptimizedProgram:
 
         with patch("src.parsers.dspy_extractor.dspy") as d:
             d.ChainOfThought.return_value.load.side_effect = ValueError("bad")
-            ext = DSPyExtractor(model="openai/gpt-4o-mini", api_key="k")
+            ext = DSPyExtractor(model="gemini/gemini-2.5-flash", api_key="k")
         assert ext.extractor is d.ChainOfThought.return_value
