@@ -1,0 +1,18 @@
+{
+  "file": "samples/sample_invoice_4.pdf",
+  "expected": {
+    "invoice_number": "CH-2024-156",
+    "date": "2024-03-22",
+    "vendor_name": "INNOVATE TECH AG",
+    "total_amount": 10877.7,
+    "currency": "CHF",
+    "due_date": "2024-04-22",
+    "subtotal": 10100.0,
+    "tax_rate": 7.7,
+    "tax_amount": 777.7,
+    "vendor_tax_id": "CHE-123.456.789",
+    "customer_name": "Swiss Enterprises Ltd",
+    "document_type": "invoice",
+    "line_item_count": 3
+  }
+}

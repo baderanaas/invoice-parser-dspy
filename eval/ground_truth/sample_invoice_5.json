@@ -1,0 +1,14 @@
+{
+  "file": "samples/sample_invoice_5.pdf",
+  "expected": {
+    "invoice_number": "CS-2024-089",
+    "date": "2024-03-18",
+    "vendor_name": "CREATIVE STUDIO",
+    "total_amount": 11850.0,
+    "currency": "USD",
+    "customer_name": "Fashion Boutique Inc.",
+    "payment_terms": "Due upon receipt",
+    "document_type": "invoice",
+    "line_item_count": 4
+  }
+}

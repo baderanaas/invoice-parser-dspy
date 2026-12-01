@@ -1,0 +1,18 @@
+{
+  "file": "samples/sample_invoice_6.pdf",
+  "expected": {
+    "invoice_number": "CCG-UK-2024-0234",
+    "date": "2024-03-15",
+    "vendor_name": "CAMBRIDGE CONSULTING GROUP",
+    "total_amount": 33840.0,
+    "currency": "GBP",
+    "subtotal": 28200.0,
+    "tax_rate": 20.0,
+    "tax_amount": 5640.0,
+    "customer_name": "Oxford University Press",
+    "reference_number": "PROJECT-789",
+    "payment_terms": "Net 30",
+    "document_type": "invoice",
+    "line_item_count": 4
+  }
+}

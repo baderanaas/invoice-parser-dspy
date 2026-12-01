@@ -1,0 +1,16 @@
+{
+  "file": "samples/sample_invoice_1.pdf",
+  "expected": {
+    "invoice_number": "INV-2024-001",
+    "date": "2024-03-15",
+    "vendor_name": "Tech Supplies GmbH",
+    "total_amount": 271.92,
+    "currency": "EUR",
+    "due_date": "2024-04-15",
+    "subtotal": 228.5,
+    "tax_rate": 19.0,
+    "tax_amount": 43.42,
+    "document_type": "invoice",
+    "line_item_count": 3
+  }
+}

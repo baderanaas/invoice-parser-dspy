@@ -1,0 +1,18 @@
+{
+  "file": "samples/AB2.png",
+  "expected": {
+    "invoice_number": "VKAU10-2434",
+    "date": "2021-07-18",
+    "vendor_name": "Versuchfirma GmbH & Co. KG",
+    "total_amount": 9282.0,
+    "currency": "EUR",
+    "subtotal": 7800.0,
+    "tax_rate": 19.0,
+    "tax_amount": 1482.0,
+    "customer_name": "Versuch GmbH",
+    "payment_terms": "netto 14 Tage",
+    "document_type": "order_confirmation",
+    "line_item_count": 2
+  },
+  "notes": "Line 1 amount is printed '3.0000,00' in the source; 3 x 1000 = 3000."
+}

@@ -1,0 +1,16 @@
+{
+  "file": "samples/AB1.png",
+  "expected": {
+    "invoice_number": "AB-2025-07-042",
+    "date": "2025-07-25",
+    "vendor_name": "Präzisionsfertigung GmbH",
+    "total_amount": 14949.38,
+    "currency": "EUR",
+    "subtotal": 12562.5,
+    "tax_rate": 19.0,
+    "tax_amount": 2386.88,
+    "customer_name": "Mustermann & Söhne Metallverarbeitung KG",
+    "document_type": "order_confirmation",
+    "line_item_count": 5
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "file": "samples/Inovice2.png",
+  "expected": {
+    "invoice_number": "897312",
+    "date": "2022-02-12",
+    "vendor_name": "Testfirma GmbH",
+    "total_amount": 3300.0,
+    "currency": "USD",
+    "due_date": "2023-01-01",
+    "subtotal": 3300.0,
+    "document_type": "invoice",
+    "line_item_count": 3
+  },
+  "notes": "Vendor is not named in the header; Testfirma GmbH is the payee. 12/02/2022 read as DD/MM (other rows use 23/02/2022)."
+}
